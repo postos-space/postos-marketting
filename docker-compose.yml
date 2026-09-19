@@ -1,0 +1,84 @@
+# Local development stack (§34): NestJS, PostgreSQL + pgvector, MinIO.
+#
+# No queue broker: QUEUE_DRIVER=inline runs jobs in the API process. Deployments
+# set QUEUE_DRIVER=sqs and run the consumer from src/sqs-handler.ts instead.
+#
+#   cp .env.example .env
+#   docker compose up --build
+#   docker compose exec api npm run prisma:migrate
+#   docker compose exec api npm run seed
+
+services:
+  postgres:
+    # pgvector build rather than plain postgres: the schema declares the
+    # extension, so a stock image cannot run the migration.
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: postos
+      POSTGRES_PASSWORD: postos
+      POSTGRES_DB: postos
+    ports:
+      - '5432:5432'
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postos -d postos']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: ['server', '/data', '--console-address', ':9001']
+    environment:
+      MINIO_ROOT_USER: postos-minio
+      MINIO_ROOT_PASSWORD: postos-minio-secret
+    ports:
+      - '9000:9000'
+      - '9001:9001'
+    volumes:
+      - minio-data:/data
+    healthcheck:
+      test: ['CMD', 'mc', 'ready', 'local']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build:
+      context: .
+      target: runtime
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_started
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      # Service names, not localhost: these resolve on the compose network.
+      DATABASE_URL: postgresql://postos:postos@postgres:5432/postos?schema=public
+      QUEUE_DRIVER: inline
+      STORAGE_DRIVER: minio
+      R2_ENDPOINT: http://minio:9000
+      R2_ACCESS_KEY: postos-minio
+      R2_SECRET_KEY: postos-minio-secret
+      R2_BUCKET: postos-assets
+      R2_REGION: us-east-1
+      R2_FORCE_PATH_STYLE: 'true'
+      # Secrets come from .env and are never baked into the image.
+      CLOUDFLARE_IMAGE_API_URL: ${CLOUDFLARE_IMAGE_API_URL:-https://postos.krishnamohank974.workers.dev/}
+      CLOUDFLARE_IMAGE_API_KEY: ${CLOUDFLARE_IMAGE_API_KEY:-}
+      AI_PROVIDER: ${AI_PROVIDER:-mock}
+      AI_API_KEY: ${AI_API_KEY:-}
+      AI_MODEL: ${AI_MODEL:-claude-opus-5}
+      # Development-only default. It is a known value, so env validation rejects
+      # it when NODE_ENV=production — do not promote this file to a deployment
+      # without supplying a real JWT_SECRET.
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-me}
+    ports:
+      - '3000:3000'
+
+volumes:
+  postgres-data:
+  minio-data:

@@ -1,0 +1,32 @@
+# dependencies
+node_modules/
+
+# build output
+dist/
+dist-lambda/
+build/
+*.tsbuildinfo
+
+# environment — never commit real secrets
+.env
+.env.*
+!.env.example
+
+# logs
+logs/
+*.log
+npm-debug.log*
+yarn-error.log*
+
+# tests / coverage
+coverage/
+.nyc_output/
+
+# editors / OS
+.idea/
+.vscode/
+.DS_Store
+
+# local scratch
+tmp/
+.tmp/

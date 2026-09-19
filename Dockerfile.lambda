@@ -1,0 +1,67 @@
+# syntax=docker/dockerfile:1
+
+# Builds the Lambda deployment zip.
+#
+# The build runs inside the Lambda base image on purpose. `sharp` ships platform
+# specific prebuilt binaries, so installing it on a developer's machine produces a
+# darwin binary that throws on the first render in AWS; installing it here
+# produces the one the function will actually load. The same applies to the fonts.
+#
+#   ./scripts/build-lambda.sh
+
+ARG NODE_VERSION=22
+FROM public.ecr.aws/lambda/nodejs:${NODE_VERSION} AS build
+
+# Fonts are a hard runtime dependency: ImageRendererService composites headlines
+# as SVG layers and libvips resolves font-family through fontconfig. The managed
+# runtime ships none, so they are bundled into the package below. Without them
+# rendering succeeds and silently produces tofu boxes.
+RUN dnf install -y \
+      dejavu-sans-fonts \
+      liberation-sans-fonts \
+      fontconfig \
+      zip \
+  && dnf clean all
+
+WORKDIR /build
+
+# Dependencies first so a source-only change does not reinstall them.
+COPY package*.json ./
+RUN npm ci
+
+# The Prisma client is generated code; it must exist before tsc runs. The URL is
+# a placeholder — `generate` reads the schema, never the database.
+COPY prisma ./prisma
+COPY prisma.config.ts ./
+RUN DATABASE_URL=postgresql://placeholder:placeholder@localhost:5432/placeholder \
+      npx prisma generate
+
+COPY tsconfig*.json nest-cli.json ./
+COPY src ./src
+RUN npm run build
+
+# Drop dev dependencies from the tree that goes into the zip.
+RUN npm prune --omit=dev
+
+# Assemble the package root. Lambda unpacks a zip into /var/task, so paths here
+# are relative to that.
+RUN mkdir -p /package/fonts \
+  && cp -r dist /package/dist \
+  && cp -r node_modules /package/node_modules \
+  && cp -r prisma /package/prisma \
+  && cp package.json /package/ \
+  && find /usr/share/fonts -name '*.ttf' -exec cp {} /package/fonts/ \; \
+  && test -n "$(ls -A /package/fonts)" || (echo 'No fonts found to bundle' && exit 1)
+
+COPY deploy/fonts.conf /package/fonts/fonts.conf
+
+# Source maps roughly double the size and Lambda cannot use them without an
+# explicit --enable-source-maps; leave them out of the artifact.
+RUN cd /package \
+  && zip -qr9 /postos-lambda.zip . -x '*.map' \
+  && echo "unpacked: $(du -sh /package | cut -f1)  zipped: $(du -h /postos-lambda.zip | cut -f1)"
+
+# Exported via `docker build --output`, so the zip lands on the host without a
+# container to copy it out of.
+FROM scratch AS artifact
+COPY --from=build /postos-lambda.zip /

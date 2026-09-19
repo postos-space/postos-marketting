@@ -1,0 +1,610 @@
+// Postos — data model.
+//
+// The database is the source of truth. Generated binaries (images) live in
+// object storage; only their metadata and keys live here.
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+// Prisma 7 keeps connection URLs out of the schema: Migrate reads them from
+// prisma.config.ts, and the client gets a driver adapter (see PrismaService).
+datasource db {
+  provider   = "postgresql"
+  extensions = [vector]
+}
+
+// ─────────────────────────────────────────────────────────────── enums ──────
+
+enum Platform {
+  INSTAGRAM
+  FACEBOOK
+  LINKEDIN
+  X
+  TIKTOK
+  YOUTUBE
+  THREADS
+}
+
+enum ContentType {
+  TEXT
+  IMAGE_POST
+  CAROUSEL
+  VIDEO
+}
+
+enum ContentStatus {
+  DRAFT
+  GENERATING
+  COMPLETED
+  FAILED
+  APPROVED
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum Objective {
+  BRAND_AWARENESS
+  PRODUCT_LAUNCH
+  ENGAGEMENT
+  LEAD_GENERATION
+  TRAFFIC
+  CONVERSION
+  EDUCATION
+  COMMUNITY
+  RETENTION
+  RECRUITING
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum JobType {
+  CONTENT_GENERATION
+  IMAGE_GENERATION
+  IMAGE_RENDERING
+  ANALYTICS_SYNC
+  PUBLISHING
+}
+
+enum AssetKind {
+  AI_IMAGE
+  RENDERED_IMAGE
+  CAROUSEL_SLIDE
+  THUMBNAIL
+  LOGO
+  VIDEO
+  OTHER
+}
+
+/// Three memory layers (§18). Kept in one table so retrieval can span layers,
+/// discriminated by `layer` and typed by `kind`.
+enum MemoryLayer {
+  SEMANTIC
+  EPISODIC
+  STATISTICAL
+}
+
+enum MemoryKind {
+  BRAND_VOICE
+  TONE
+  AUDIENCE
+  VISUAL_IDENTITY
+  CONTENT_PREFERENCE
+  AVOID_WORD
+  AVOID_TOPIC
+  BRAND_RULE
+  PRODUCT_FACT
+  PAST_POST
+  CREATIVE_FEATURES
+  PERFORMANCE_INSIGHT
+  OTHER
+}
+
+enum PublicationStatus {
+  PENDING
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  DELETED
+}
+
+enum ProductKind {
+  PRODUCT
+  SERVICE
+}
+
+enum BrandRole {
+  OWNER
+  ADMIN
+  EDITOR
+  VIEWER
+}
+
+// ─────────────────────────────────────────────────────────────── models ─────
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  email        String   @unique
+  passwordHash String
+  name         String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  brands           Brand[]
+  brandMemberships BrandMember[]
+
+  @@map("users")
+}
+
+model Brand {
+  id          String  @id @default(uuid()) @db.Uuid
+  ownerId     String  @db.Uuid
+  name        String
+  slug        String  @unique
+  website     String?
+  industry    String?
+  description String?
+
+  /// Voice / identity fields the agents read on every generation.
+  voice          String?
+  tone           String?
+  targetAudience String?
+  valueProps     String[] @default([])
+  keywords       String[] @default([])
+  /// Hard guardrails — the copywriter must never emit these.
+  bannedWords    String[] @default([])
+  bannedTopics   String[] @default([])
+
+  /// Visual identity.
+  logoUrl        String?
+  logoAssetKey   String?
+  primaryColor   String  @default("#111111")
+  secondaryColor String  @default("#FFFFFF")
+  accentColor    String  @default("#FF4D2E")
+  fontFamily     String  @default("Inter")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner          User                  @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members        BrandMember[]
+  guidelines     BrandGuideline[]
+  products       Product[]
+  campaigns      Campaign[]
+  socialAccounts SocialAccount[]
+  contents       Content[]
+  memories       Memory[]
+  jobs           GenerationJob[]
+  events         AnalyticsEvent[]
+  performances   CreativePerformance[]
+
+  @@index([ownerId])
+  @@map("brands")
+}
+
+/// Explicit per-user grants. Brand-level access control resolves through
+/// `Brand.ownerId` OR a row here (see BrandAccessGuard).
+model BrandMember {
+  id        String    @id @default(uuid()) @db.Uuid
+  brandId   String    @db.Uuid
+  userId    String    @db.Uuid
+  role      BrandRole @default(VIEWER)
+  createdAt DateTime  @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, userId])
+  @@index([userId])
+  @@map("brand_members")
+}
+
+model BrandGuideline {
+  id       String  @id @default(uuid()) @db.Uuid
+  brandId  String  @db.Uuid
+  /// e.g. VOICE, VISUAL, LEGAL, COMPLIANCE, FORMATTING
+  category String
+  title    String
+  body     String
+  /// A guideline marked required becomes a QA blocker, not a warning.
+  required Boolean @default(false)
+  priority Int     @default(0)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, category])
+  @@map("brand_guidelines")
+}
+
+model Product {
+  id          String      @id @default(uuid()) @db.Uuid
+  brandId     String      @db.Uuid
+  kind        ProductKind @default(PRODUCT)
+  name        String
+  tagline     String?
+  description String?
+  category    String?
+
+  /// Only claims recorded here may appear in generated copy.
+  features     String[] @default([])
+  benefits     String[] @default([])
+  /// Structured spec sheet, e.g. { "battery": "40 hours" }.
+  specs        Json     @default("{}")
+  price        Decimal? @db.Decimal(12, 2)
+  currency     String?
+  priceNote    String?
+  targetMarket String?
+  /// Verified proof points: certifications, awards, test results.
+  proofPoints  String[] @default([])
+  imageUrls    String[] @default([])
+  landingUrl   String?
+
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  contents Content[]
+
+  @@index([brandId])
+  @@map("products")
+}
+
+model Campaign {
+  id          String     @id @default(uuid()) @db.Uuid
+  brandId     String     @db.Uuid
+  name        String
+  description String?
+  objective   Objective  @default(BRAND_AWARENESS)
+  platforms   Platform[] @default([])
+  audience    String?
+  keyMessage  String?
+  hashtags    String[]   @default([])
+  startDate   DateTime?
+  endDate     DateTime?
+  isActive    Boolean    @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand    Brand     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  contents Content[]
+
+  @@index([brandId])
+  @@map("campaigns")
+}
+
+model SocialAccount {
+  id             String   @id @default(uuid()) @db.Uuid
+  brandId        String   @db.Uuid
+  platform       Platform
+  handle         String
+  externalId     String?
+  /// Tokens are secrets: never returned by any API response.
+  accessToken    String?
+  refreshToken   String?
+  tokenExpiresAt DateTime?
+  isActive       Boolean  @default(true)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  publications Publication[]
+
+  @@unique([brandId, platform, handle])
+  @@map("social_accounts")
+}
+
+model Content {
+  id         String  @id @default(uuid()) @db.Uuid
+  brandId    String  @db.Uuid
+  productId  String? @db.Uuid
+  campaignId String? @db.Uuid
+
+  platform    Platform
+  contentType ContentType
+  objective   Objective
+  status      ContentStatus @default(DRAFT)
+  topic       String?
+
+  /// StrategyAgent output.
+  strategy Json?
+  /// CopywriterAgent output: hook / headline / body / caption / cta.
+  copy     Json?
+  hashtags String[] @default([])
+  /// VisualAgent output (spec, not the pixels).
+  visual   Json?
+  /// Carousel slides or video plan — shape depends on contentType.
+  slides   Json?
+  /// QualityAgent verdict for the winning attempt.
+  qa       Json?
+  /// Per-agent trace: provider, model, latency, status (§30).
+  trace    Json?
+  error    String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  brand        Brand                 @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  product      Product?              @relation(fields: [productId], references: [id], onDelete: SetNull)
+  campaign     Campaign?             @relation(fields: [campaignId], references: [id], onDelete: SetNull)
+  variants     ContentVariant[]
+  creatives    Creative[]
+  assets       GeneratedAsset[]
+  publications Publication[]
+  performances CreativePerformance[]
+  jobs         GenerationJob[]
+  memories     Memory[]
+  events       AnalyticsEvent[]
+
+  @@index([brandId, createdAt])
+  @@index([brandId, platform, contentType])
+  @@map("contents")
+}
+
+/// An alternative copy treatment for the same Content — the seam A/B testing
+/// and contextual bandits will plug into later.
+model ContentVariant {
+  id        String  @id @default(uuid()) @db.Uuid
+  contentId String  @db.Uuid
+  label     String
+  copy      Json
+  hashtags  String[] @default([])
+  isPrimary Boolean @default(false)
+
+  createdAt DateTime @default(now())
+
+  content   Content    @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  creatives Creative[]
+
+  @@index([contentId])
+  @@map("content_variants")
+}
+
+/// One renderable unit: a single image post, or one slide of a carousel.
+model Creative {
+  id        String  @id @default(uuid()) @db.Uuid
+  contentId String  @db.Uuid
+  variantId String? @db.Uuid
+
+  /// 1-based position; 1 for single-image posts.
+  slideNumber Int     @default(1)
+  purpose     String?
+  headline    String?
+  subtitle    String?
+  body        String?
+  cta         String?
+
+  aspectRatio String  @default("1:1")
+  width       Int
+  height      Int
+
+  /// Prompt sent to the image model, kept for reproducibility + auditing.
+  imagePrompt String?
+  /// The render spec fed to Sharp + SVG.
+  renderSpec  Json?
+  /// Structured creative features — the statistical memory layer's payload.
+  features    Json?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  content      Content               @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  variant      ContentVariant?       @relation(fields: [variantId], references: [id], onDelete: SetNull)
+  assets       GeneratedAsset[]
+  performances CreativePerformance[]
+
+  @@unique([contentId, slideNumber])
+  @@index([contentId])
+  @@map("creatives")
+}
+
+model GeneratedAsset {
+  id         String  @id @default(uuid()) @db.Uuid
+  contentId  String? @db.Uuid
+  creativeId String? @db.Uuid
+
+  kind        AssetKind
+  /// Object-storage key. Bytes never stay on the app filesystem.
+  storageKey  String    @unique
+  bucket      String
+  contentType String
+  bytes       Int
+  width       Int?
+  height      Int?
+  /// sha256 of the stored bytes — dedupe + corruption detection.
+  checksum    String?
+  /// Only set for assets deliberately made public.
+  publicUrl   String?
+  provider    String?
+  model       String?
+  metadata    Json      @default("{}")
+
+  createdAt DateTime @default(now())
+
+  content  Content?  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  creative Creative? @relation(fields: [creativeId], references: [id], onDelete: Cascade)
+
+  @@index([contentId])
+  @@index([creativeId])
+  @@map("generated_assets")
+}
+
+model Publication {
+  id              String            @id @default(uuid()) @db.Uuid
+  contentId       String            @db.Uuid
+  socialAccountId String?           @db.Uuid
+  platform        Platform
+  status          PublicationStatus @default(PENDING)
+  externalPostId  String?
+  permalink       String?
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  error           String?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  content       Content               @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  socialAccount SocialAccount?        @relation(fields: [socialAccountId], references: [id], onDelete: SetNull)
+  performances  CreativePerformance[]
+
+  @@index([contentId])
+  @@index([status, scheduledAt])
+  @@map("publications")
+}
+
+/// Performance measured at the creative level (§19). `features` duplicates the
+/// creative's feature vector at measurement time so that later learning does
+/// not depend on mutable creative rows.
+model CreativePerformance {
+  id            String  @id @default(uuid()) @db.Uuid
+  brandId       String  @db.Uuid
+  contentId     String  @db.Uuid
+  creativeId    String? @db.Uuid
+  publicationId String? @db.Uuid
+
+  platform    Platform
+  measuredAt  DateTime @default(now())
+  /// Hours since publication, so snapshots are comparable across posts.
+  hoursSincePublish Int?
+
+  impressions Int @default(0)
+  reach       Int @default(0)
+  likes       Int @default(0)
+  comments    Int @default(0)
+  shares      Int @default(0)
+  saves       Int @default(0)
+  clicks      Int @default(0)
+  conversions Int @default(0)
+  /// Seconds. Video / reels only.
+  watchTime   Int @default(0)
+
+  engagementRate Float?
+  /// Normalised 0..1 composite used for ranking creatives.
+  score          Float?
+
+  features Json @default("{}")
+  raw      Json @default("{}")
+
+  brand       Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  content     Content      @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  creative    Creative?    @relation(fields: [creativeId], references: [id], onDelete: SetNull)
+  publication Publication? @relation(fields: [publicationId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, platform, measuredAt])
+  @@index([contentId])
+  @@map("creative_performances")
+}
+
+/// All three memory layers. `embedding` is written with raw SQL because Prisma
+/// Client cannot bind `Unsupported` column types.
+model Memory {
+  id        String      @id @default(uuid()) @db.Uuid
+  brandId   String      @db.Uuid
+  contentId String?     @db.Uuid
+  layer     MemoryLayer
+  kind      MemoryKind  @default(OTHER)
+
+  /// Human/agent-readable text; what gets embedded and injected into prompts.
+  content   String
+  /// Structured payload — creative features for the statistical layer.
+  metadata  Json        @default("{}")
+  /// 0..1. Higher wins ties during retrieval.
+  importance Float      @default(0.5)
+  platform  Platform?
+  /// Free-form retrieval filters.
+  tags      String[]    @default([])
+
+  embedding Unsupported("vector(1536)")?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  lastUsedAt  DateTime?
+  expiresAt   DateTime?
+
+  brand   Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  content_ Content? @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, layer, kind])
+  @@index([brandId, platform])
+  @@map("memories")
+}
+
+model GenerationJob {
+  id        String  @id @default(uuid()) @db.Uuid
+  brandId   String  @db.Uuid
+  contentId String? @db.Uuid
+
+  type   JobType
+  status JobStatus @default(QUEUED)
+  queue  String
+  /// SQS MessageId, for cross-referencing a job row against queue and DLQ traffic.
+  messageId String?
+
+  /// Correlation id shared by every log line of one generation (§30).
+  requestId String?
+  input     Json     @default("{}")
+  result    Json?
+  error     String?
+  attempts  Int      @default(0)
+  maxAttempts Int    @default(3)
+  /// Milliseconds, filled in on completion.
+  durationMs Int?
+
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  brand   Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  content Content? @relation(fields: [contentId], references: [id], onDelete: SetNull)
+
+  @@index([brandId, status])
+  @@index([messageId])
+  @@map("generation_jobs")
+}
+
+/// Append-only event log: agent/tool timings, provider latency, failures.
+/// Feeds observability now and offline learning later.
+model AnalyticsEvent {
+  id        String  @id @default(uuid()) @db.Uuid
+  brandId   String? @db.Uuid
+  contentId String? @db.Uuid
+
+  type      String
+  requestId String?
+  jobId     String?
+  agent     String?
+  tool      String?
+  provider  String?
+  model     String?
+  latencyMs Int?
+  status    String?
+  error     String?
+  payload   Json    @default("{}")
+
+  createdAt DateTime @default(now())
+
+  brand   Brand?   @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  content Content? @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, createdAt])
+  @@index([type, createdAt])
+  @@index([requestId])
+  @@map("analytics_events")
+}
