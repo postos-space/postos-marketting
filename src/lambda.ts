@@ -4,7 +4,7 @@ import awsLambdaFastify, {
   type PromiseHandler,
 } from '@fastify/aws-lambda';
 import type { APIGatewayProxyEventV2 } from 'aws-lambda';
-import { createApp } from './bootstrap.js';
+import { loadSsmSecrets } from './config/ssm-secrets.js';
 
 /**
  * The API entrypoint for Lambda.
@@ -25,6 +25,10 @@ let cached: Promise<PromiseHandler<APIGatewayProxyEventV2, LambdaResponse>> | un
 async function build(): Promise<
   PromiseHandler<APIGatewayProxyEventV2, LambdaResponse>
 > {
+  // Secrets first, then the app: importing bootstrap pulls in AppModule, whose
+  // ConfigModule validates the environment on import.
+  await loadSsmSecrets();
+  const { createApp } = await import('./bootstrap.js');
   const app = await createApp();
 
   await app.init();

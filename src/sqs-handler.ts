@@ -1,10 +1,7 @@
 import 'reflect-metadata';
-import { type INestApplicationContext } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { SQSBatchResponse, SQSEvent } from 'aws-lambda';
-import { AppModule } from './app.module.js';
-import { JobDispatcher } from './queues/job-dispatcher.js';
-import { processRecords } from './queues/sqs-consumer.js';
+import { loadSsmSecrets } from './config/ssm-secrets.js';
 
 /**
  * The worker entrypoint: an SQS-triggered Lambda replacing the BullMQ worker.
@@ -19,17 +16,26 @@ import { processRecords } from './queues/sqs-consumer.js';
  * importantly, the Prisma connection — rebuilding it per message would open a
  * new Postgres connection every time and exhaust the pool under any concurrency.
  */
-let contextPromise: Promise<INestApplicationContext> | undefined;
+let workerPromise: ReturnType<typeof buildWorker> | undefined;
 
-function appContext(): Promise<INestApplicationContext> {
+async function buildWorker() {
+  // Secrets first, then the app: AppModule's ConfigModule validates the
+  // environment on import, so it must not be imported statically.
+  await loadSsmSecrets();
+  const [{ AppModule }, { JobDispatcher }, { processRecords }] = await Promise.all([
+    import('./app.module.js'),
+    import('./queues/job-dispatcher.js'),
+    import('./queues/sqs-consumer.js'),
+  ]);
   // No HTTP adapter: this needs the providers, not a server.
-  contextPromise ??= NestFactory.createApplicationContext(AppModule, {
+  const app = await NestFactory.createApplicationContext(AppModule, {
     bufferLogs: false,
   });
-  return contextPromise;
+  return { app, handle: processRecords, dispatcher: JobDispatcher };
 }
 
 export const handler = async (event: SQSEvent): Promise<SQSBatchResponse> => {
-  const app = await appContext();
-  return processRecords(app.get(JobDispatcher), event.Records);
+  workerPromise ??= buildWorker();
+  const { app, handle, dispatcher } = await workerPromise;
+  return handle(app.get(dispatcher), event.Records);
 };
