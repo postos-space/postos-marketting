@@ -21,6 +21,7 @@ RUN dnf install -y \
       liberation-sans-fonts \
       fontconfig \
       zip \
+      findutils \
   && dnf clean all
 
 WORKDIR /build
@@ -42,6 +43,25 @@ RUN npm run build
 
 # Drop dev dependencies from the tree that goes into the zip.
 RUN npm prune --omit=dev
+
+# Prisma 7 makes the CLI a runtime dependency of @prisma/client, which drags in
+# Studio, a local dev server with an embedded Postgres, and TypeScript — ~180 MB
+# that only ever runs on a laptop, against Lambda's 250 MB unpacked ceiling.
+# Migrations run from postos-infra, never in the function.
+# sharp ships a binary per platform; this image builds the one Lambda loads
+# (linux-arm64 glibc), so the musl and wasm builds are dead weight too.
+RUN rm -rf \
+      node_modules/prisma \
+      node_modules/@prisma/studio-core \
+      node_modules/@prisma/dev \
+      node_modules/@electric-sql/pglite \
+      node_modules/typescript \
+      node_modules/effect \
+      node_modules/elkjs \
+      node_modules/react-dom \
+      node_modules/@img/sharp-libvips-linuxmusl-* \
+      node_modules/@img/sharp-linuxmusl-* \
+      node_modules/@img/sharp-wasm32
 
 # Assemble the package root. Lambda unpacks a zip into /var/task, so paths here
 # are relative to that.
