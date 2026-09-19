@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { AppConfig, CONFIG_KEY } from '../config/configuration.js';
 import { MinioStorage } from './minio.storage.js';
 import { R2Storage } from './r2.storage.js';
+import { S3CompatibleStorage } from './s3-compatible.storage.js';
 import { STORAGE_PROVIDER } from './storage.interface.js';
 import { StorageService } from './storage.service.js';
 
@@ -26,6 +27,13 @@ import { StorageService } from './storage.service.js';
           case 'r2':
             return new R2Storage({
               ...shared,
+              forcePathStyle: storage.forcePathStyle,
+            });
+          case 's3':
+            return new S3CompatibleStorage({
+              ...shared,
+              name: 's3',
+              region: storage.region,
               forcePathStyle: storage.forcePathStyle,
             });
           case 'minio':

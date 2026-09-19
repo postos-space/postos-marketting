@@ -42,10 +42,16 @@ export class S3CompatibleStorage implements StorageProvider {
       endpoint: options.endpoint,
       region: options.region,
       forcePathStyle: options.forcePathStyle,
-      credentials: {
-        accessKeyId: options.accessKey,
-        secretAccessKey: options.secretKey,
-      },
+      // Omitted when blank so the SDK falls back to its default chain — on Lambda
+      // that is the function's IAM role, which needs no stored key.
+      ...(options.accessKey && options.secretKey
+        ? {
+            credentials: {
+              accessKeyId: options.accessKey,
+              secretAccessKey: options.secretKey,
+            },
+          }
+        : {}),
     });
   }
 

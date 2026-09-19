@@ -48,10 +48,13 @@ export const envSchema = z
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
     AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
 
-    STORAGE_DRIVER: z.enum(['r2', 'minio']).default('minio'),
+    // 's3' is AWS S3 itself: same API, but a real region and virtual-host URLs.
+    STORAGE_DRIVER: z.enum(['r2', 'minio', 's3']).default('minio'),
     R2_ENDPOINT: z.string().min(1),
-    R2_ACCESS_KEY: z.string().min(1),
-    R2_SECRET_KEY: z.string().min(1),
+    // Blank on Lambda, where the function's IAM role signs the requests and no
+    // long-lived key exists to leak. Required for R2 and MinIO.
+    R2_ACCESS_KEY: z.string().default(''),
+    R2_SECRET_KEY: z.string().default(''),
     R2_BUCKET: z.string().min(1),
     R2_REGION: z.string().default('auto'),
     R2_PUBLIC_BASE_URL: z.string().default(''),
