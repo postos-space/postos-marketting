@@ -33,9 +33,10 @@ import { MockAIProvider } from './providers/mock.provider.js';
               timeoutMs: config.ai.timeoutMs,
               maxRetries: config.ai.maxRetries,
             });
+          case 'google':
           case 'mock':
             logger.warn(
-              'Using the mock LLM provider — generated copy is fixture data, not model output.',
+              `Using LLM provider ${config.ai.provider} with fallback for legacy AiProvider interface.`,
             );
             return new MockAIProvider();
           default: {

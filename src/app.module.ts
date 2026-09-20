@@ -25,6 +25,9 @@ import { PublishingModule } from './publishing/publishing.module.js';
 import { QueuesModule } from './queues/queues.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
+import { CryptoModule } from './common/crypto/crypto.module.js';
+import { SocialModule } from './social/social.module.js';
+import { ConversationsModule } from './conversations/conversations.module.js';
 
 /**
  * A modular monolith (§36.19). Modules are separated along the seams that would
@@ -64,6 +67,9 @@ import { UsersModule } from './users/users.module.js';
     CampaignsModule,
     ContentModule,
     PublishingModule,
+    CryptoModule,
+    SocialModule,
+    ConversationsModule,
     HealthModule,
   ],
   providers: [

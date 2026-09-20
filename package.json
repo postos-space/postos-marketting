@@ -26,6 +26,8 @@
     "seed": "node --experimental-strip-types prisma/seed.ts"
   },
   "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.58",
+    "@ai-sdk/google": "^4.0.76",
     "@anthropic-ai/sdk": "^0.126.0",
     "@aws-sdk/client-dynamodb": "^3.1136.0",
     "@aws-sdk/client-s3": "^3.1134.0",
@@ -44,6 +46,7 @@
     "@nestjs/platform-fastify": "^12.0.3",
     "@prisma/adapter-pg": "^7.10.0",
     "@prisma/client": "^7.10.0",
+    "ai": "^7.0.107",
     "axios": "^1.20.0",
     "bcryptjs": "^3.0.3",
     "class-transformer": "^0.5.1",

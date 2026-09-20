@@ -40,13 +40,27 @@ export const envSchema = z
     CLOUDFLARE_IMAGE_API_KEY: z.string().default(''),
     CLOUDFLARE_IMAGE_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
 
-    AI_PROVIDER: z.enum(['anthropic', 'mock']).default('mock'),
+    AI_PROVIDER: z.enum(['anthropic', 'google', 'mock']).default('mock'),
     AI_API_KEY: z.string().default(''),
     AI_MODEL: z.string().default('claude-opus-5'),
     AI_MAX_TOKENS: z.coerce.number().int().positive().default(16_000),
     AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('high'),
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
     AI_MAX_RETRIES: z.coerce.number().int().min(0).max(5).default(2),
+    GOOGLE_GENERATIVE_AI_API_KEY: z.string().default(''),
+
+    AGENT_MAX_STEPS: z.coerce.number().int().positive().default(10),
+    AGENT_REQUIRE_CONFIRMATION: booleanish.default(true),
+
+    TOKEN_ENCRYPTION_KEY: z.string().default('k7Q9vB2+zW4sT1mF6yH8pL3xR5uJ0vN4yA2cE7gI1k8='),
+    TOKEN_ENCRYPTION_KEY_VERSION: z.coerce.number().int().default(1),
+
+    FAKE_PUBLISHING_PLATFORMS: z.string().default('ALL'),
+    LINKEDIN_CLIENT_ID: z.string().default(''),
+    LINKEDIN_CLIENT_SECRET: z.string().default(''),
+    LINKEDIN_REDIRECT_URI: z.string().default('http://localhost:3000/social/linkedin/callback'),
+    LINKEDIN_API_VERSION: z.string().default('202608'),
+    LINKEDIN_DEFAULT_VISIBILITY: z.string().default('CONNECTIONS'),
 
     // 's3' is AWS S3 itself: same API, but a real region and virtual-host URLs.
     STORAGE_DRIVER: z.enum(['r2', 'minio', 's3']).default('minio'),

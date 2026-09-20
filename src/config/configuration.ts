@@ -35,6 +35,25 @@ export interface AppConfig {
     effort: Env['AI_EFFORT'];
     timeoutMs: number;
     maxRetries: number;
+    googleApiKey: string;
+  };
+  agent: {
+    maxSteps: number;
+    requireConfirmation: boolean;
+  };
+  crypto: {
+    tokenEncryptionKey: string;
+    tokenEncryptionKeyVersion: number;
+  };
+  publishing: {
+    fakePublishingPlatforms: string;
+    linkedin: {
+      clientId: string;
+      clientSecret: string;
+      redirectUri: string;
+      apiVersion: string;
+      defaultVisibility: string;
+    };
   };
   storage: {
     driver: Env['STORAGE_DRIVER'];
@@ -96,6 +115,25 @@ export function buildConfig(env: Env): { [CONFIG_KEY]: AppConfig } {
         effort: env.AI_EFFORT,
         timeoutMs: env.AI_TIMEOUT_MS,
         maxRetries: env.AI_MAX_RETRIES,
+        googleApiKey: env.GOOGLE_GENERATIVE_AI_API_KEY,
+      },
+      agent: {
+        maxSteps: env.AGENT_MAX_STEPS,
+        requireConfirmation: env.AGENT_REQUIRE_CONFIRMATION,
+      },
+      crypto: {
+        tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY,
+        tokenEncryptionKeyVersion: env.TOKEN_ENCRYPTION_KEY_VERSION,
+      },
+      publishing: {
+        fakePublishingPlatforms: env.FAKE_PUBLISHING_PLATFORMS,
+        linkedin: {
+          clientId: env.LINKEDIN_CLIENT_ID,
+          clientSecret: env.LINKEDIN_CLIENT_SECRET,
+          redirectUri: env.LINKEDIN_REDIRECT_URI,
+          apiVersion: env.LINKEDIN_API_VERSION,
+          defaultVisibility: env.LINKEDIN_DEFAULT_VISIBILITY,
+        },
       },
       storage: {
         driver: env.STORAGE_DRIVER,

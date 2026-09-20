@@ -129,6 +129,68 @@ enum BrandRole {
   VIEWER
 }
 
+enum PostStatus {
+  DRAFT
+  RESEARCHING
+  GENERATING
+  AWAITING_APPROVAL
+  APPROVED
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  PARTIALLY_PUBLISHED
+  FAILED
+  CANCELLED
+}
+
+enum VariantStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHING
+  PUBLISHED
+  FAILED
+  NEEDS_REVIEW
+  CANCELLED
+}
+
+enum ValidationStatus {
+  PENDING
+  PASSED
+  FAILED
+}
+
+enum AttemptStatus {
+  STARTED
+  SUCCEEDED
+  FAILED_RETRYABLE
+  FAILED_PERMANENT
+  UNKNOWN
+}
+
+enum MessageRole {
+  USER
+  ASSISTANT
+  TOOL
+  SYSTEM
+}
+
+enum AgentRunStatus {
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+enum SocialAccountStatus {
+  ACTIVE
+  NEEDS_RECONNECT
+  DISCONNECTED
+}
+
+enum AccountType {
+  PERSON
+  ORGANIZATION
+}
+
 // ─────────────────────────────────────────────────────────────── models ─────
 
 model User {
@@ -142,6 +204,8 @@ model User {
 
   brands           Brand[]
   brandMemberships BrandMember[]
+  posts            Post[]
+  conversations    Conversation[]
 
   @@map("users")
 }
@@ -183,6 +247,9 @@ model Brand {
   campaigns      Campaign[]
   socialAccounts SocialAccount[]
   contents       Content[]
+  posts          Post[]
+  conversations  Conversation[]
+  agentRuns      AgentRun[]
   memories       Memory[]
   jobs           GenerationJob[]
   events         AnalyticsEvent[]
@@ -288,22 +355,30 @@ model Campaign {
 }
 
 model SocialAccount {
-  id             String   @id @default(uuid()) @db.Uuid
-  brandId        String   @db.Uuid
-  platform       Platform
-  handle         String
-  externalId     String?
+  id              String              @id @default(uuid()) @db.Uuid
+  brandId         String              @db.Uuid
+  platform        Platform
+  handle          String
+  accountName     String?
+  accountType     AccountType?        @default(PERSON)
+  externalId      String?
   /// Tokens are secrets: never returned by any API response.
-  accessToken    String?
-  refreshToken   String?
-  tokenExpiresAt DateTime?
-  isActive       Boolean  @default(true)
+  accessToken     String?
+  refreshToken    String?
+  accessTokenEnc  String?
+  refreshTokenEnc String?
+  tokenExpiresAt  DateTime?
+  scopes          String[]            @default([])
+  status          SocialAccountStatus @default(ACTIVE)
+  lastError       String?
+  isActive        Boolean             @default(true)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
   publications Publication[]
+  postVariants PostVariant[]
 
   @@unique([brandId, platform, handle])
   @@map("social_accounts")
@@ -342,14 +417,17 @@ model Content {
   brand        Brand                 @relation(fields: [brandId], references: [id], onDelete: Cascade)
   product      Product?              @relation(fields: [productId], references: [id], onDelete: SetNull)
   campaign     Campaign?             @relation(fields: [campaignId], references: [id], onDelete: SetNull)
-  variants     ContentVariant[]
-  creatives    Creative[]
-  assets       GeneratedAsset[]
-  publications Publication[]
-  performances CreativePerformance[]
-  jobs         GenerationJob[]
-  memories     Memory[]
-  events       AnalyticsEvent[]
+  conversationId String?               @db.Uuid
+  conversation   Conversation?         @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  posts          Post[]
+  variants       ContentVariant[]
+  creatives      Creative[]
+  assets         GeneratedAsset[]
+  publications   Publication[]
+  performances   CreativePerformance[]
+  jobs           GenerationJob[]
+  memories       Memory[]
+  events         AnalyticsEvent[]
 
   @@index([brandId, createdAt])
   @@index([brandId, platform, contentType])
@@ -608,3 +686,133 @@ model AnalyticsEvent {
   @@index([requestId])
   @@map("analytics_events")
 }
+
+// ───────────────────────────────────────────── Post & Conversation models ───
+
+model Post {
+  id             String        @id @default(uuid()) @db.Uuid
+  brandId        String        @db.Uuid
+  createdById    String        @db.Uuid
+  contentId      String?       @db.Uuid
+  conversationId String?       @db.Uuid
+  internalTitle  String?
+  status         PostStatus    @default(DRAFT)
+  scheduledAt    DateTime?
+  publishedAt    DateTime?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  brand        Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  createdBy    User          @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  content      Content?      @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  conversation Conversation? @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  variants     PostVariant[]
+
+  @@index([brandId])
+  @@index([status, scheduledAt])
+  @@index([conversationId])
+  @@map("posts")
+}
+
+model PostVariant {
+  id               String           @id @default(uuid()) @db.Uuid
+  postId           String           @db.Uuid
+  socialAccountId  String           @db.Uuid
+  platform         Platform
+  content          Json
+  status           VariantStatus    @default(DRAFT)
+  validationStatus ValidationStatus @default(PENDING)
+  validationErrors Json?
+  externalPostId   String?
+  externalPostUrl  String?
+  publishedAt      DateTime?
+  attemptCount     Int              @default(0)
+  scheduleVersion  Int              @default(0)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  post            Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount   SocialAccount    @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+  publishAttempts PublishAttempt[]
+
+  @@unique([postId, socialAccountId])
+  @@index([status])
+  @@map("post_variants")
+}
+
+model PublishAttempt {
+  id              String        @id @default(uuid()) @db.Uuid
+  postVariantId   String        @db.Uuid
+  attemptNumber   Int
+  status          AttemptStatus
+  requestSentAt   DateTime?
+  finishedAt      DateTime?
+  errorCode       String?
+  errorMessage    String?
+  responseSummary Json?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  postVariant PostVariant @relation(fields: [postVariantId], references: [id], onDelete: Cascade)
+
+  @@unique([postVariantId, attemptNumber])
+  @@map("publish_attempts")
+}
+
+model Conversation {
+  id        String    @id @default(uuid()) @db.Uuid
+  brandId   String    @db.Uuid
+  userId    String    @db.Uuid
+  title     String?
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  brand     Brand      @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  user      User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages  Message[]
+  agentRuns AgentRun[]
+  posts     Post[]
+  contents  Content[]
+
+  @@index([brandId])
+  @@map("conversations")
+}
+
+model Message {
+  id             String      @id @default(uuid()) @db.Uuid
+  conversationId String      @db.Uuid
+  role           MessageRole
+  content        Json
+  createdAt      DateTime    @default(now())
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("messages")
+}
+
+model AgentRun {
+  id             String         @id @default(uuid()) @db.Uuid
+  conversationId String         @db.Uuid
+  brandId        String         @db.Uuid
+  agentType      String
+  status         AgentRunStatus
+  model          String
+  input          Json
+  output         Json?
+  toolCalls      Json
+  error          String?
+  inputTokens    Int?
+  outputTokens   Int?
+  startedAt      DateTime       @default(now())
+  completedAt    DateTime?
+
+  conversation Conversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  brand        Brand        @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId])
+  @@index([brandId])
+  @@map("agent_runs")
+}
+

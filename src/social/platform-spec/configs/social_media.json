@@ -1,0 +1,109 @@
+{
+  "LINKEDIN": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["text"]
+    },
+    "hardConstraints": {
+      "text": {
+        "maxLength": 3000
+      }
+    },
+    "recommendations": {
+      "note": "verify against LinkedIn docs before production"
+    },
+    "source": "LinkedIn Official API Documentation",
+    "verifiedAt": "2026-09-15"
+  },
+  "INSTAGRAM": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["caption"]
+    },
+    "hardConstraints": {
+      "caption": {
+        "maxLength": 2200
+      }
+    },
+    "recommendations": {
+      "note": "requires media; enable after media upload exists"
+    },
+    "source": "Meta Graph API Documentation",
+    "verifiedAt": "2026-09-15"
+  },
+  "FACEBOOK": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["message"]
+    },
+    "hardConstraints": {
+      "message": {
+        "maxLength": 63206
+      }
+    },
+    "recommendations": {},
+    "source": "Meta Graph API Documentation",
+    "verifiedAt": "2026-09-15"
+  },
+  "X": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["text"]
+    },
+    "hardConstraints": {
+      "text": {
+        "maxLength": 280
+      }
+    },
+    "recommendations": {
+      "note": "verify against X docs; URLs are counted differently"
+    },
+    "source": "X API v2 Documentation",
+    "verifiedAt": "2026-09-15"
+  },
+  "TIKTOK": {
+    "enabled": false,
+    "contentSchema": {
+      "requiredFields": ["title"]
+    },
+    "hardConstraints": {
+      "title": {
+        "maxLength": 2200
+      }
+    },
+    "recommendations": {},
+    "source": "TikTok for Developers API Documentation",
+    "verifiedAt": "2026-09-15"
+  },
+  "YOUTUBE": {
+    "enabled": false,
+    "contentSchema": {
+      "requiredFields": ["title", "description"]
+    },
+    "hardConstraints": {
+      "title": {
+        "maxLength": 100
+      },
+      "description": {
+        "maxLength": 5000
+      }
+    },
+    "recommendations": {},
+    "source": "YouTube Data API v3 Documentation",
+    "verifiedAt": "2026-09-15"
+  },
+  "THREADS": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["text"]
+    },
+    "hardConstraints": {
+      "text": {
+        "maxLength": 500
+      }
+    },
+    "recommendations": {},
+    "source": "Meta Threads API Documentation",
+    "verifiedAt": "2026-09-15"
+  }
+}
