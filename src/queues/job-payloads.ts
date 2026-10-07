@@ -24,8 +24,3 @@ export interface PerformanceSyncJobData {
   metrics: MetricsInput;
   raw?: Record<string, unknown>;
 }
-
-export interface PublishJobData {
-  publicationId: string;
-  requestId: string;
-}

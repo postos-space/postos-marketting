@@ -37,6 +37,11 @@ export interface StorageProvider {
   exists(key: string): Promise<boolean>;
   /** Time-limited read URL — how the frontend gets at private assets (§29). */
   getSignedUrl(key: string, expiresInSeconds?: number): Promise<string>;
+  /**
+   * Time-limited PUT URL for one object. The content type is signed, so the
+   * upload must send exactly that `Content-Type`; size is checked after upload.
+   */
+  getSignedUploadUrl(key: string, contentType: string, expiresInSeconds?: number): Promise<string>;
   ensureBucket(): Promise<void>;
 }
 

@@ -21,13 +21,13 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard.js';
 import { MemoryModule } from './memory/memory.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ProductsModule } from './products/products.module.js';
-import { PublishingModule } from './publishing/publishing.module.js';
 import { QueuesModule } from './queues/queues.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
-import { CryptoModule } from './common/crypto/crypto.module.js';
 import { SocialModule } from './social/social.module.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
+import { ClockModule } from './common/clock/clock.module.js';
+import { MarketingLoopModule } from './marketing-loop/marketing-loop.module.js';
 
 /**
  * A modular monolith (§36.19). Modules are separated along the seams that would
@@ -50,6 +50,7 @@ import { ConversationsModule } from './conversations/conversations.module.js';
     }),
 
     PrismaModule,
+    ClockModule,
     RateLimitModule,
     AiModule,
     StorageModule,
@@ -66,10 +67,9 @@ import { ConversationsModule } from './conversations/conversations.module.js';
     ProductsModule,
     CampaignsModule,
     ContentModule,
-    PublishingModule,
-    CryptoModule,
     SocialModule,
     ConversationsModule,
+    MarketingLoopModule,
     HealthModule,
   ],
   providers: [

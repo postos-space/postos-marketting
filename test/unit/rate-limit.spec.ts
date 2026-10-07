@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import type { UpdateCommand } from '@aws-sdk/lib-dynamodb';
 import { HttpException, Logger, type ExecutionContext } from '@nestjs/common';
 import type { ConfigService } from '@nestjs/config';
 import type { Reflector } from '@nestjs/core';
@@ -115,7 +116,11 @@ describe('MemoryRateLimitStore', () => {
 
 describe('DynamoRateLimitStore', () => {
   function build(attributes: Record<string, unknown> | undefined) {
-    const send = jest.fn(async () => ({ Attributes: attributes }));
+    // Typed with the real DynamoDBDocumentClient.send argument, so the
+    // assertions below read the command's actual input shape.
+    const send = jest.fn<
+      (command: UpdateCommand) => Promise<{ Attributes: Record<string, unknown> | undefined }>
+    >(async () => ({ Attributes: attributes }));
     const store = new DynamoRateLimitStore({ send } as never, 'postos-rate-limits');
     return { store, send };
   }
@@ -127,7 +132,7 @@ describe('DynamoRateLimitStore', () => {
 
     expect(hit.count).toBe(4);
 
-    const input = (send.mock.calls[0][0] as { input: Record<string, unknown> }).input;
+    const input = send.mock.calls[0][0].input;
     expect(input.TableName).toBe('postos-rate-limits');
     // ADD rather than a read-then-write, so concurrent containers cannot lose a count.
     expect(input.UpdateExpression).toContain('ADD #hits :one');
@@ -142,7 +147,7 @@ describe('DynamoRateLimitStore', () => {
 
     const hit = await store.hit('user-a:Route', WINDOW_SECONDS);
 
-    const input = (send.mock.calls[0][0] as { input: Record<string, unknown> }).input;
+    const input = send.mock.calls[0][0].input;
     const values = input.ExpressionAttributeValues as Record<string, number>;
 
     // Seconds, not milliseconds — DynamoDB ignores a TTL it cannot read as an

@@ -2,17 +2,16 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   type ContentGenerationJobData,
   type PerformanceSyncJobData,
-  type PublishJobData,
 } from './job-payloads.js';
+import { MarketingProcessor } from '../marketing-loop/jobs/marketing.processor.js';
 import { AnalyticsProcessor } from './processors/analytics.processor.js';
 import { ContentGenerationProcessor } from './processors/content-generation.processor.js';
-import { PublishingProcessor } from './processors/publishing.processor.js';
 import {
   DEFAULT_MAX_ATTEMPTS,
   PermanentJobError,
   QUEUE_ANALYTICS,
   QUEUE_CONTENT_GENERATION,
-  QUEUE_PUBLISHING,
+  QUEUE_MARKETING,
 } from './queue.constants.js';
 
 /**
@@ -22,6 +21,10 @@ import {
  * consumer and the inline publisher used for local development and tests reach
  * the same code by the same path. `@Processor` used to do this implicitly via
  * decorator metadata, which only worked inside a long-lived BullMQ worker.
+ *
+ * There is no publishing queue: post-agent is the only system that publishes
+ * (docs/BUILD_PLAN.md §8, §11.4), so a stray "publishing" message is refused
+ * permanently like any other unknown queue.
  */
 @Injectable()
 export class JobDispatcher {
@@ -30,7 +33,7 @@ export class JobDispatcher {
   constructor(
     private readonly contentGeneration: ContentGenerationProcessor,
     private readonly analytics: AnalyticsProcessor,
-    private readonly publishing: PublishingProcessor,
+    private readonly marketing: MarketingProcessor,
   ) {}
 
   async dispatch(
@@ -50,8 +53,9 @@ export class JobDispatcher {
       case QUEUE_ANALYTICS:
         return this.analytics.handle(payload as PerformanceSyncJobData);
 
-      case QUEUE_PUBLISHING:
-        return this.publishing.handle(payload as PublishJobData);
+      case QUEUE_MARKETING:
+        // The processor validates the payload itself; every job type shares the queue.
+        return this.marketing.handle(payload, attempt, maxAttempts);
 
       default:
         // Permanent by construction: redelivering a message no handler claims

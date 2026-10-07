@@ -1,0 +1,66 @@
+{
+  "fixture": "10-atlas-gear",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Packing how-tos dominate the market; a still image keeps it publishable on Instagram.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "packing systems",
+        "format": "single_image",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "angle": "The three-cube layout we use so the next day's outfit is always on top when you open the bag in a hotel",
+        "platforms": [
+          "INSTAGRAM",
+          "LINKEDIN"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "Open the bag, see tomorrow. That's the whole system.\n\nBottom cube: everything you won't touch until the last day. Middle cube: the next two days, outfits paired. Top cube: tomorrow, plus chargers. Every evening, swap one outfit up.\n\nSave this for your next trip.",
+          "hashtags": [
+            "#onebagtravel",
+            "#packingtips",
+            "#carryononly",
+            "#businesstravel",
+            "#packingcubes",
+            "#atlastravelgear",
+            "#travelsmart",
+            "#lighttravel"
+          ]
+        },
+        {
+          "platform": "LINKEDIN",
+          "text": "A small habit that makes hotel mornings calmer: pack so tomorrow is always on top.\n\nWe use three packing cubes. The bottom holds the final days, the middle the next two, and the top cube carries tomorrow's outfit and chargers. Each evening, one outfit moves up.\n\nWhat is the travel habit that saves you the most time?",
+          "hashtags": [
+            "#businesstravel",
+            "#productivity"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "Tomorrow on top",
+        "subtext": "A three-cube packing system",
+        "layoutId": "headline_bottom",
+        "backdropPrompt": "An open carry-on suitcase on a hotel bed with three neatly stacked packing cubes in muted colours, soft daylight, no text"
+      }
+    }
+  ]
+}

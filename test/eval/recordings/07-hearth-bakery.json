@@ -1,0 +1,110 @@
+{
+  "fixture": "07-hearth-bakery",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Story-led process posts and seasonal how-tos are both above normal; one of each.",
+    "pillarMix": [
+      {
+        "pillar": "baking process",
+        "share": 0.5
+      },
+      {
+        "pillar": "seasonal bakes",
+        "share": 0.5
+      }
+    ],
+    "formatMix": [
+      {
+        "format": "single_image",
+        "count": 2
+      }
+    ],
+    "briefs": [
+      {
+        "pillar": "baking process",
+        "format": "single_image",
+        "hook_type": "story",
+        "cta_type": "comment",
+        "angle": "The 4 a.m. moment the first loaves come out and the shop smells like toasted grain",
+        "platforms": [
+          "INSTAGRAM"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      },
+      {
+        "pillar": "seasonal bakes",
+        "format": "single_image",
+        "hook_type": "offer",
+        "cta_type": "link",
+        "angle": "Our autumn cardamom buns return for October, available at the Saturday market stall",
+        "platforms": [
+          "INSTAGRAM"
+        ],
+        "suggestedLocalTime": "2026-10-09T07:00",
+        "basedOnSignals": [
+          "S2"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "At four in the morning the oven door opens and the whole street could probably smell it.\n\nThe first loaves crackle as they cool \u2014 we call it the bread singing. It is the quietest, best part of the day, before the radio goes on and the trays start moving.\n\nWhat smell makes you think of mornings?",
+          "hashtags": [
+            "#sourdough",
+            "#bakerylife",
+            "#breadbaking",
+            "#morningbake",
+            "#hearthbakery",
+            "#freshbread",
+            "#bakersofinstagram",
+            "#crustlove"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "4 a.m., first loaves",
+        "subtext": "When the bread starts singing",
+        "layoutId": "headline_top",
+        "backdropPrompt": "Steam rising from crusty round loaves cooling on a wooden rack in a dim, warm bakery before dawn, no text"
+      }
+    },
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "Cardamom buns are back for October.\n\nSoft, twisted, and brushed with a little orange syrup while they're still warm. You'll find them at our Saturday market stall from 8 a.m. until they're gone \u2014 last week that was 10:40.\n\nThe link in our bio has the stall map.",
+          "hashtags": [
+            "#cardamombuns",
+            "#autumnbaking",
+            "#farmersmarket",
+            "#saturdaymarket",
+            "#hearthbakery",
+            "#seasonalbakes",
+            "#swedishbuns",
+            "#weekendtreat"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "Cardamom buns are back",
+        "subtext": "Saturdays at the market",
+        "layoutId": "headline_bottom",
+        "backdropPrompt": "A tray of twisted cardamom buns glazed and glistening on a market stall table with autumn leaves, morning light, no text"
+      }
+    }
+  ]
+}

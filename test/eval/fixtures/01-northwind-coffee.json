@@ -1,0 +1,73 @@
+{
+  "id": "01-northwind-coffee",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Northwind Coffee",
+    "industry": "Specialty coffee",
+    "description": "Small-batch roaster shipping beans within days of roasting",
+    "voice": "warm, practical, a little nerdy",
+    "targetAudience": "home baristas",
+    "bannedWords": [
+      "cheap",
+      "best coffee in the world"
+    ],
+    "bannedTopics": [
+      "politics"
+    ],
+    "pillars": [
+      "brewing tips",
+      "origin stories",
+      "behind the roastery"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "carousel",
+        "hook_type": "contrarian",
+        "cta_type": "save",
+        "topic_pillar": "brewing tips"
+      },
+      "outlierScore": 4.1,
+      "brandFit": 0.86,
+      "sourceCaption": "Stop buying expensive beans if your grinder is cheap. The grinder matters more than the bag, every single time."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "topic_pillar": "brewing tips"
+      },
+      "outlierScore": 2.7,
+      "brandFit": 0.8,
+      "sourceCaption": "What is your morning ratio? We go 1:16 and never look back. Drop yours below."
+    },
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "reel",
+        "hook_type": "story",
+        "cta_type": "share",
+        "topic_pillar": "origin stories"
+      },
+      "outlierScore": 3.3,
+      "brandFit": 0.74,
+      "sourceCaption": "We drove six hours to meet the farmer who grows our Ethiopian lot. Here is what she told us about rain."
+    }
+  ],
+  "focus": {
+    "excerpt": "Three water temperatures, three very different cups",
+    "platforms": [
+      "INSTAGRAM"
+    ],
+    "engagementRate": 0.071,
+    "accountMedian": 0.042
+  }
+}

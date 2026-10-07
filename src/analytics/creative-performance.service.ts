@@ -35,6 +35,13 @@ export interface RecordPerformanceInput {
   metrics: MetricsInput;
   measuredAt?: Date;
   raw?: Prisma.InputJsonObject;
+  /**
+   * Labels measured against, when they come from re-tagging what was actually
+   * published rather than from the creative row (marketing-loop Feedback).
+   */
+  features?: Prisma.InputJsonObject;
+  /** Publish time from post-agent, for posts this service never published. */
+  publishedAt?: Date;
 }
 
 /**
@@ -96,6 +103,7 @@ export class CreativePerformanceService {
     const metrics = normalizeMetrics(input.metrics);
     const measuredAt = input.measuredAt ?? new Date();
     const engagementRate = this.engagementRate(metrics);
+    const publishedAt = input.publishedAt ?? publication?.publishedAt ?? null;
 
     return this.prisma.creativePerformance.create({
       data: {
@@ -105,18 +113,13 @@ export class CreativePerformanceService {
         publicationId: publication?.id ?? null,
         platform: input.platform ?? content.platform,
         measuredAt,
-        hoursSincePublish: publication?.publishedAt
-          ? Math.max(
-              0,
-              Math.round(
-                (measuredAt.getTime() - publication.publishedAt.getTime()) / 3_600_000,
-              ),
-            )
+        hoursSincePublish: publishedAt
+          ? Math.max(0, Math.round((measuredAt.getTime() - publishedAt.getTime()) / 3_600_000))
           : null,
         ...metrics,
         engagementRate,
         score: this.score(metrics, engagementRate),
-        features: (creative?.features ?? {}),
+        features: input.features ?? creative?.features ?? {},
         raw: input.raw ?? {},
       },
     });

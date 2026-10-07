@@ -58,7 +58,7 @@ export class ConversationsService {
       const lastMsg = c.messages[0];
       let lastMsgText = '';
       if (lastMsg) {
-        const content = lastMsg.content as any;
+        const content = lastMsg.content as string | { text?: string } | null;
         lastMsgText = typeof content === 'string' ? content : content?.text || '';
       }
 
@@ -148,7 +148,8 @@ export class ConversationsService {
 
   /**
    * Sends a message to the Master Agent in this conversation.
-   * Master Agent coordinates between marketing_agent and post_agent tools.
+   * Master Agent coordinates the marketing_agent, post_agent (read and draft
+   * only) and marketing-loop tools; none of them publishes.
    */
   async sendMessage(
     brandId: string,
@@ -169,7 +170,6 @@ export class ConversationsService {
       userId,
       conversationId,
       message: dto.message,
-      fakeOutcome: dto.fakeOutcome,
     });
   }
 }

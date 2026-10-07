@@ -97,16 +97,28 @@ export class InlineQueuePublisher implements QueuePublisher {
     queue: QueueName,
     jobName: string,
     payload: unknown,
+    options?: PublishOptions,
   ): Promise<string> {
     const messageId = randomUUID();
 
-    void this.dispatcher.dispatch(queue, payload, 1).catch((error: unknown) => {
-      // Handlers already record failure against the job row; this only keeps an
-      // unhandled rejection from taking down the process.
-      this.logger.warn(
-        `Inline ${jobName} on ${queue} failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    });
+    const run = () => {
+      void this.dispatcher.dispatch(queue, payload, 1).catch((error: unknown) => {
+        // Handlers already record failure against the job row; this only keeps an
+        // unhandled rejection from taking down the process.
+        this.logger.warn(
+          `Inline ${jobName} on ${queue} failed: ${error instanceof Error ? error.message : String(error)}`,
+        );
+      });
+    };
+
+    // Honoured so a job that re-queues itself until a `notBefore` time waits
+    // between hops instead of spinning.
+    const delayMs = (options?.delaySeconds ?? 0) * 1000;
+    if (delayMs > 0) {
+      setTimeout(run, delayMs).unref();
+    } else {
+      run();
+    }
 
     return Promise.resolve(messageId);
   }

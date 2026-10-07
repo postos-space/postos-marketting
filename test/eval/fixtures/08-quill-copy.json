@@ -1,0 +1,60 @@
+{
+  "id": "08-quill-copy",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Quill Copy Co.",
+    "industry": "Copywriting agency",
+    "description": "Conversion copy for SaaS landing pages",
+    "voice": "sharp, witty, evidence-led",
+    "targetAudience": "SaaS marketing leads",
+    "bannedWords": [
+      "synergy",
+      "leverage",
+      "unlock"
+    ],
+    "bannedTopics": [],
+    "pillars": [
+      "landing page teardown",
+      "headline craft",
+      "agency process"
+    ]
+  },
+  "platforms": [
+    "LINKEDIN"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "carousel",
+        "hook_type": "contrarian",
+        "cta_type": "comment",
+        "topic_pillar": "headline craft"
+      },
+      "outlierScore": 3.8,
+      "brandFit": 0.87,
+      "sourceCaption": "Your headline is not too long. It is too vague. Specific beats short every time we A/B test it."
+    },
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "text",
+        "hook_type": "list",
+        "cta_type": "save",
+        "topic_pillar": "landing page teardown"
+      },
+      "outlierScore": 2.6,
+      "brandFit": 0.9,
+      "sourceCaption": "Seven things I fix on every SaaS landing page before touching the design. Thread below."
+    }
+  ],
+  "focus": {
+    "excerpt": "We rewrote one button and sign-ups moved",
+    "platforms": [
+      "LINKEDIN"
+    ],
+    "engagementRate": 0.048,
+    "accountMedian": 0.031
+  }
+}

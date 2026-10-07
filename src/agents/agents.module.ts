@@ -5,7 +5,7 @@ import { AssetsModule } from '../assets/assets.module.js';
 import { ImageModule } from '../image/image.module.js';
 import { MemoryModule } from '../memory/memory.module.js';
 import { SocialModule } from '../social/social.module.js';
-import { PublishingModule } from '../publishing/publishing.module.js';
+import { MarketingLoopModule } from '../marketing-loop/marketing-loop.module.js';
 import { CarouselAgent } from './carousel/carousel.agent.js';
 import { CopywriterAgent } from './copywriter/copywriter.agent.js';
 import { HashtagAgent } from './hashtag/hashtag.agent.js';
@@ -16,7 +16,6 @@ import { StrategyAgent } from './strategy/strategy.agent.js';
 import { VideoPlanAgent } from './video/video-plan.agent.js';
 import { VisualAgent } from './visual/visual.agent.js';
 import { DraftsService } from './tools/drafts.service.js';
-import { PublisherAgent } from './publisher/publisher.agent.js';
 import { MasterAgent } from './master/master.agent.js';
 
 /**
@@ -30,7 +29,7 @@ import { MasterAgent } from './master/master.agent.js';
     AssetsModule,
     AnalyticsModule,
     SocialModule,
-    PublishingModule,
+    MarketingLoopModule,
   ],
   providers: [
     PromptContextBuilder,
@@ -43,13 +42,11 @@ import { MasterAgent } from './master/master.agent.js';
     QualityAgent,
     OrchestratorAgent,
     DraftsService,
-    PublisherAgent,
     MasterAgent,
   ],
   exports: [
     OrchestratorAgent,
     DraftsService,
-    PublisherAgent,
     MasterAgent,
   ],
 })

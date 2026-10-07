@@ -17,7 +17,6 @@ import {
   RequireBrandRole,
 } from '../auth/decorators/brand-roles.decorator.js';
 import { BrandAccessGuard } from '../auth/guards/brand-access.guard.js';
-import { PublishingService } from '../publishing/publishing.service.js';
 import { ContentService } from './content.service.js';
 import {
   AssetResponse,
@@ -26,14 +25,10 @@ import {
   JobStatusResponse,
 } from './dto/content-response.dto.js';
 import { GenerateContentDto, RegenerateContentDto } from './dto/generate-content.dto.js';
-import { PublishContentDto } from './dto/publish-content.dto.js';
 
 @Controller('content')
 export class ContentController {
-  constructor(
-    private readonly content: ContentService,
-    private readonly publishing: PublishingService,
-  ) {}
+  constructor(private readonly content: ContentService) {}
 
   /**
    * Kicks off generation and returns a job handle (§22). Rate-limited more
@@ -103,22 +98,6 @@ export class ContentController {
     return this.content.requestRegeneration(id, dto, request.requestId ?? 'unknown');
   }
 
-  /**
-   * Creates the publication intent. Delivery to the platform APIs is not
-   * implemented yet, so this schedules rather than posts (§23, §38).
-   */
-  @Post(':id/publish')
-  @UseGuards(BrandAccessGuard)
-  @BrandResource('content')
-  @RequireBrandRole(BrandRole.ADMIN)
-  publish(
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body() dto: PublishContentDto,
-  ) {
-    return this.publishing.schedule({
-      contentId: id,
-      socialAccountId: dto.socialAccountId,
-      scheduledAt: dto.scheduledAt,
-    });
-  }
+  // No publish or schedule route: post-agent is the only system that publishes
+  // (docs/BUILD_PLAN.md §8, §11.4).
 }

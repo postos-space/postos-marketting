@@ -124,6 +124,7 @@ post published ──(hourly analytics sync)──►    MARKETING_WATCH (hourly
   - `source: "MARKETING_AGENT"`.
   - `variants[] { platform, socialAccountId?, text, mediaIds[] }`.
   - `scheduleAt?` (client-local `YYYY-MM-DDTHH:mm`, same as the existing tool).
+  - `proposeSchedule?` (boolean, default `false`): without `scheduleAt`, post-agent proposes the time itself (below). `scheduleAt` wins when both are sent. The dry run (4.4) accepts it and it changes nothing there.
   - `jevCheck: "passed"|"skipped"`, `originality: "checked"|"unchecked"`, both shown to the approver.
 - **Validation is all-or-nothing:** validate every variant **before writing anything**.
   - Any failure → **422** `DRAFT_VALIDATION_FAILED` with per-variant errors. Nothing is stored and the idempotency key is **not** recorded.
@@ -131,6 +132,17 @@ post published ──(hourly analytics sync)──►    MARKETING_WATCH (hourly
   - Same idempotency key already stored → **200** with the existing post.
 - Add `source`, `apiKeyId` and `externalRef` columns to `Post` (new migration).
 - **Regression test (CRITICAL):** the chat tool `create_post_draft` still cancels earlier drafts **in its own conversation**.
+- **Proposed time (`proposeSchedule: true`, no `scheduleAt`).** post-agent picks the slot with its existing scheduling logic (`suggestPostingSlots`, the client's timezone, each platform's `scheduling.postingWindows` + `minGapMinutes` in `social_media.json`). It stores the slot in `Post.scheduledAt` exactly like a `scheduleAt` (while AWAITING_APPROVAL that is the proposed time) and returns it as `proposedSchedule`.
+  - A Post has one `scheduledAt`, so a multi-variant draft gets the **earliest time in the 14-day horizon that is a slot of every variant's platform**: the intersection of the per-platform slot sets, each keeping its own `minGapMinutes` from busy times.
+  - If a platform has no posting windows (TikTok, YouTube), or there is no common slot, no time is proposed: `proposedSchedule: null`, `scheduledAt` null, and the approver picks the time. Never an error. Instagram (11:00/18:00) and LinkedIn (08:00/10:00/12:00) never coincide, so an Instagram + LinkedIn draft gets no time.
+  - Busy times are the client's SCHEDULED/PUBLISHING variants plus its AWAITING_APPROVAL posts that already carry a proposed time. Without the second part, the drafts of a batch, none approved yet, would all be proposed the same slot.
+  - Batch handoffs can run in parallel, so a draft with a time takes a per-client lock (`pg_advisory_xact_lock`, in the transaction that stores it) before the busy times are read. Drafts of one client sent at the same moment are then proposed one at a time and still get different slots.
+  - The marketing agent sends `proposeSchedule: true` on next-post and batch drafts whose brief has no Strategist time (`suggestedLocalTime` null).
+- **Draft status: `GET …/service/…/posts/drafts/:postId` (scope `drafts:write`).**
+  - Returns `200 { postId, status, externalRef, source, scheduledAt, publishedAt, variants[{ variantId, platform, status, externalPostUrl, publishedAt }] }` for a post created through `POST posts/drafts` in this client.
+  - Chat and user posts, other clients' or workspaces' posts and unknown ids are `404 POST_NOT_FOUND`. Not refused for archived clients.
+  - Why it exists: the marketing watch job's pile-up guard must know whether the drafts it handed off are still AWAITING_APPROVAL. Analytics (4.6) only covers published variants, so a draft that is waiting or was cancelled never shows there; the guard reads the draft's status here.
+  - Same 401/403/404 matrix as every service route (4.7).
 
 ### 4.4 Dry-run validation: `POST …/posts/drafts/validate` (scope `drafts:write`)
 Same body as drafts. Runs exactly the same validation, **writes nothing**, and returns `200 { valid, variants[{platform, errors[]}] }`. The marketing gate uses this, so platform rules exist only in post-agent.
@@ -145,7 +157,7 @@ Expose the existing `MediaService.createUpload` → PUT → `completeUpload` flo
 ### 4.7 Done when
 - Run `pnpm --filter api openapi:export` and commit the result.
 - Typecheck, lint, unit and e2e tests are green.
-- **Tests:** the 401/403/404 matrix; owner removed → 401; a service draft leaves other drafts untouched; `createDraft` without a conversation throws; one bad variant → 422 with zero rows written; resending the same key → 200; validate writes nothing.
+- **Tests:** the 401/403/404 matrix; owner removed → 401; a service draft leaves other drafts untouched; `createDraft` without a conversation throws; one bad variant → 422 with zero rows written; resending the same key → 200; validate writes nothing; draft status: the same matrix, plus 404 POST_NOT_FOUND for chat/user posts and other tenants' drafts; proposeSchedule: slot inside the window in the client timezone, consecutive drafts and drafts sent at the same moment get different slots, replay returns the stored proposal, scheduleAt wins, validate unchanged.
 
 ---
 
@@ -304,8 +316,8 @@ Every stage records an `AgentRun` (tokens, duration, outcome, errors).
 - `pnpm eval:live` re-records against the real model and diffs pass rates. It must run before any prompt change ships.
 
 **Cross-repo E2E** (docker: post-agent API + Postgres + Redis; fake Meta, Jev and LLM):
-- A post published → (clock +24h) → exactly one AWAITING_APPROVAL draft with an image in post-agent.
-- A batch of 3 → plan approved → 3 drafts. Retrying the SQS message creates no duplicates.
+- A post published → (clock +24h) → exactly one AWAITING_APPROVAL draft with an image in post-agent, with a proposed time inside its platform's posting window.
+- A batch of 3 → plan approved → 3 drafts, each with a proposed time. Retrying the SQS message creates no duplicates.
 
 ---
 
@@ -326,6 +338,6 @@ Every stage records an `AgentRun` (tokens, duration, outcome, errors).
 
 ## 11. Acceptance: done when
 1. Every test in section 9 passes in both repos. post-agent typecheck, lint and `openapi:check` are green.
-2. Locally, against fakes: publishing a post produces one next-post draft with an image in post-agent's approval queue 24h later (with a simulated clock), and the chat asks "create more?".
+2. Locally, against fakes: publishing a post produces one next-post draft with an image and a proposed time in post-agent's approval queue 24h later (with a simulated clock), and the chat asks "create more?". Without a Strategist time the proposed time is post-agent's `proposeSchedule` slot (4.3).
 3. Asking for 3 posts → plan → approve → 3 drafts. A retry creates no duplicates.
 4. No code path in marketing-agent publishes anything, and no API key works on a non-`/service` route.

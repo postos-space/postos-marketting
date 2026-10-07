@@ -40,7 +40,7 @@ export class PlatformSpecService {
       );
     }
 
-    return parseResult.data as AllPlatformSpecs;
+    return parseResult.data;
   }
 
   private resolveConfigPath(): string {

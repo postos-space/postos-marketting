@@ -31,7 +31,28 @@ export const envSchema = z
     AWS_REGION: z.string().default('us-east-1'),
     SQS_CONTENT_GENERATION_URL: z.string().default(''),
     SQS_ANALYTICS_URL: z.string().default(''),
-    SQS_PUBLISHING_URL: z.string().default(''),
+    // Marketing loop jobs. Blank reuses the content-generation queue: the
+    // envelope names the logical queue, so one physical queue can carry both.
+    SQS_MARKETING_URL: z.string().default(''),
+
+    // post-agent service API (the only system that publishes).
+    POSTOS_API_BASE_URL: z.string().default(''),
+    // ssm: one key per brand at `${POSTOS_API_KEY_SSM_PREFIX}/<brandId>/POSTOS_API_KEY`.
+    // env: POSTOS_API_KEY for every brand — local development only.
+    POSTOS_API_KEY_SOURCE: z.enum(['env', 'ssm']).default('env'),
+    POSTOS_API_KEY_SSM_PREFIX: z.string().default('/postos/marketing-agent/brands'),
+    POSTOS_API_KEY: z.string().default(''),
+
+    // Decision model (Jev now, self-hosted Laya later — same contract).
+    DECISION_BASE_URL: z.string().default(''),
+    DECISION_API_KEY: z.string().default(''),
+    DECISION_MODEL: z.string().default('jev-latest'),
+
+    // Meta Graph API, read-only, through the PostOS-owned house account.
+    META_GRAPH_VERSION: z.string().default('v24.0'),
+    META_HOUSE_IG_USER_ID: z.string().default(''),
+    META_PAGE_ACCESS_TOKEN: z.string().default(''),
+    META_HOURLY_CALL_BUDGET: z.coerce.number().int().positive().default(180),
 
     CLOUDFLARE_IMAGE_API_URL: z
       .string()
@@ -50,17 +71,6 @@ export const envSchema = z
     GOOGLE_GENERATIVE_AI_API_KEY: z.string().default(''),
 
     AGENT_MAX_STEPS: z.coerce.number().int().positive().default(10),
-    AGENT_REQUIRE_CONFIRMATION: booleanish.default(true),
-
-    TOKEN_ENCRYPTION_KEY: z.string().default('k7Q9vB2+zW4sT1mF6yH8pL3xR5uJ0vN4yA2cE7gI1k8='),
-    TOKEN_ENCRYPTION_KEY_VERSION: z.coerce.number().int().default(1),
-
-    FAKE_PUBLISHING_PLATFORMS: z.string().default('ALL'),
-    LINKEDIN_CLIENT_ID: z.string().default(''),
-    LINKEDIN_CLIENT_SECRET: z.string().default(''),
-    LINKEDIN_REDIRECT_URI: z.string().default('http://localhost:3000/social/linkedin/callback'),
-    LINKEDIN_API_VERSION: z.string().default('202608'),
-    LINKEDIN_DEFAULT_VISIBILITY: z.string().default('CONNECTIONS'),
 
     // 's3' is AWS S3 itself: same API, but a real region and virtual-host URLs.
     STORAGE_DRIVER: z.enum(['r2', 'minio', 's3']).default('minio'),
@@ -97,14 +107,28 @@ export const envSchema = z
         message: 'AI_API_KEY is required when AI_PROVIDER=anthropic',
       });
     }
-    // Only the content-generation queue has a producer today. The other two are
-    // checked lazily by the publisher, so adding a producer surfaces a missing
-    // URL at send time rather than blocking boot on config nobody uses yet.
+    // Content generation has a producer and is the marketing queue's fallback,
+    // so it is required up front. The analytics URL is checked lazily by the
+    // queue publisher, so a missing one surfaces at send time rather than
+    // blocking boot on config nobody uses yet. There is no publishing queue:
+    // post-agent is the only system that publishes.
     if (env.QUEUE_DRIVER === 'sqs' && !env.SQS_CONTENT_GENERATION_URL) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['SQS_CONTENT_GENERATION_URL'],
         message: 'SQS_CONTENT_GENERATION_URL is required when QUEUE_DRIVER=sqs',
+      });
+    }
+    if (
+      env.NODE_ENV === 'production' &&
+      env.POSTOS_API_BASE_URL &&
+      env.POSTOS_API_KEY_SOURCE !== 'ssm'
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POSTOS_API_KEY_SOURCE'],
+        message:
+          'POSTOS_API_KEY_SOURCE must be ssm in production; one shared env key would act for every brand',
       });
     }
     if (env.RATE_LIMIT_DRIVER === 'dynamodb' && !env.RATE_LIMIT_TABLE) {

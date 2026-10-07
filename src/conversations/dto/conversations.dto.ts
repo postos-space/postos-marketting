@@ -1,5 +1,4 @@
-import { IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
-import type { FakePublishOutcome } from '../../publishing/publishing.types.js';
+import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 
 export class CreateConversationDto {
   @IsOptional()
@@ -13,8 +12,4 @@ export class SendMessageDto {
   @MinLength(1)
   @MaxLength(10000)
   message!: string;
-
-  @IsOptional()
-  @IsString()
-  fakeOutcome?: FakePublishOutcome;
 }

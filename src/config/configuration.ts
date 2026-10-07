@@ -3,7 +3,7 @@ import {
   QUEUE_CONTENT_GENERATION,
   QUEUE_IMAGE_GENERATION,
   QUEUE_IMAGE_RENDERING,
-  QUEUE_PUBLISHING,
+  QUEUE_MARKETING,
   type QueueName,
 } from '../queues/queue.constants.js';
 import { Env } from './env.validation.js';
@@ -39,21 +39,6 @@ export interface AppConfig {
   };
   agent: {
     maxSteps: number;
-    requireConfirmation: boolean;
-  };
-  crypto: {
-    tokenEncryptionKey: string;
-    tokenEncryptionKeyVersion: number;
-  };
-  publishing: {
-    fakePublishingPlatforms: string;
-    linkedin: {
-      clientId: string;
-      clientSecret: string;
-      redirectUri: string;
-      apiVersion: string;
-      defaultVisibility: string;
-    };
   };
   storage: {
     driver: Env['STORAGE_DRIVER'];
@@ -78,6 +63,22 @@ export interface AppConfig {
     carouselMaxSlides: number;
     embeddingDimensions: number;
   };
+  marketing: {
+    postos: {
+      baseUrl: string;
+      apiKeySource: Env['POSTOS_API_KEY_SOURCE'];
+      apiKeySsmPrefix: string;
+      /** Local development only; see POSTOS_API_KEY_SOURCE. */
+      apiKey: string;
+    };
+    decision: { baseUrl: string; apiKey: string; model: string };
+    meta: {
+      graphVersion: string;
+      houseIgUserId: string;
+      pageAccessToken: string;
+      hourlyCallBudget: number;
+    };
+  };
 }
 
 export const CONFIG_KEY = 'postos';
@@ -94,7 +95,7 @@ export function buildConfig(env: Env): { [CONFIG_KEY]: AppConfig } {
         urls: {
           [QUEUE_CONTENT_GENERATION]: env.SQS_CONTENT_GENERATION_URL,
           [QUEUE_ANALYTICS]: env.SQS_ANALYTICS_URL,
-          [QUEUE_PUBLISHING]: env.SQS_PUBLISHING_URL,
+          [QUEUE_MARKETING]: env.SQS_MARKETING_URL || env.SQS_CONTENT_GENERATION_URL,
           // Declared in §22 but not yet wired: the orchestrator calls image
           // generation and rendering inline rather than through a queue.
           [QUEUE_IMAGE_GENERATION]: '',
@@ -119,21 +120,6 @@ export function buildConfig(env: Env): { [CONFIG_KEY]: AppConfig } {
       },
       agent: {
         maxSteps: env.AGENT_MAX_STEPS,
-        requireConfirmation: env.AGENT_REQUIRE_CONFIRMATION,
-      },
-      crypto: {
-        tokenEncryptionKey: env.TOKEN_ENCRYPTION_KEY,
-        tokenEncryptionKeyVersion: env.TOKEN_ENCRYPTION_KEY_VERSION,
-      },
-      publishing: {
-        fakePublishingPlatforms: env.FAKE_PUBLISHING_PLATFORMS,
-        linkedin: {
-          clientId: env.LINKEDIN_CLIENT_ID,
-          clientSecret: env.LINKEDIN_CLIENT_SECRET,
-          redirectUri: env.LINKEDIN_REDIRECT_URI,
-          apiVersion: env.LINKEDIN_API_VERSION,
-          defaultVisibility: env.LINKEDIN_DEFAULT_VISIBILITY,
-        },
       },
       storage: {
         driver: env.STORAGE_DRIVER,
@@ -157,6 +143,25 @@ export function buildConfig(env: Env): { [CONFIG_KEY]: AppConfig } {
         qaMaxAttempts: env.QA_MAX_ATTEMPTS,
         carouselMaxSlides: env.CAROUSEL_MAX_SLIDES,
         embeddingDimensions: env.EMBEDDING_DIMENSIONS,
+      },
+      marketing: {
+        postos: {
+          baseUrl: env.POSTOS_API_BASE_URL,
+          apiKeySource: env.POSTOS_API_KEY_SOURCE,
+          apiKeySsmPrefix: env.POSTOS_API_KEY_SSM_PREFIX,
+          apiKey: env.POSTOS_API_KEY,
+        },
+        decision: {
+          baseUrl: env.DECISION_BASE_URL,
+          apiKey: env.DECISION_API_KEY,
+          model: env.DECISION_MODEL,
+        },
+        meta: {
+          graphVersion: env.META_GRAPH_VERSION,
+          houseIgUserId: env.META_HOUSE_IG_USER_ID,
+          pageAccessToken: env.META_PAGE_ACCESS_TOKEN,
+          hourlyCallBudget: env.META_HOURLY_CALL_BUDGET,
+        },
       },
     },
   };

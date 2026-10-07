@@ -1,0 +1,57 @@
+{
+  "fixture": "04-tidal-yoga",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Breathwork how-tos are far above normal in the market; keep it as a still image that Instagram can publish.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "breathwork",
+        "format": "single_image",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "angle": "A one-minute exhale-focused breathing pattern people can do at their desk before a stressful call",
+        "platforms": [
+          "INSTAGRAM"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "A one-minute reset you can do at your desk.\n\nBreathe in through your nose for a count of four. Let the breath out slowly through your mouth for a count of six. The longer exhale tells your body it is safe to slow down.\n\nSix rounds is about a minute. Save this for the next time your calendar gets loud.",
+          "hashtags": [
+            "#breathwork",
+            "#yogaforbeginners",
+            "#deskbreak",
+            "#mindfulmoments",
+            "#tidalyoga",
+            "#calmmind",
+            "#slowflow",
+            "#breathe"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "A one-minute reset",
+        "subtext": "In for four, out for six",
+        "layoutId": "headline_center",
+        "backdropPrompt": "Soft morning light over a calm beach with gentle waves and an empty yoga mat on the sand, muted pastel tones, no text"
+      }
+    }
+  ]
+}

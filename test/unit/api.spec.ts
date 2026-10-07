@@ -9,7 +9,6 @@ import {
 import { BrandRole, ContentType, JobStatus, Objective, Platform } from '@prisma/client';
 import { ContentController } from '../../src/content/content.controller.js';
 import { ContentService } from '../../src/content/content.service.js';
-import { PublishingService } from '../../src/publishing/publishing.service.js';
 import { BrandAccessGuard } from '../../src/auth/guards/brand-access.guard.js';
 import { JwtAuthGuard } from '../../src/auth/guards/jwt-auth.guard.js';
 import { AllExceptionsFilter } from '../../src/common/filters/all-exceptions.filter.js';
@@ -131,8 +130,6 @@ const contentServiceStub = {
   listForBrand: jest.fn(async () => []),
 };
 
-const publishingStub = { schedule: jest.fn(async () => ({ id: 'pub-1' })) };
-
 let app: NestFastifyApplication;
 
 beforeAll(async () => {
@@ -143,7 +140,6 @@ beforeAll(async () => {
       BrandAccessGuard,
       { provide: PrismaService, useValue: buildPrismaStub() },
       { provide: ContentService, useValue: contentServiceStub },
-      { provide: PublishingService, useValue: publishingStub },
       { provide: APP_GUARD, useClass: FakeAuthGuard },
       { provide: APP_FILTER, useClass: AllExceptionsFilter },
     ],
@@ -286,18 +282,18 @@ describe('brand-level authorization', () => {
     expect(response.statusCode).toBe(201);
   });
 
-  it('forbids an editor from publishing', async () => {
-    currentMembers = [{ role: BrandRole.EDITOR }];
-
+  it('has no publish route, even for the brand owner', async () => {
+    // post-agent is the only system that publishes (BUILD_PLAN §8, §11.4): the
+    // copied publisher and its POST /content/:id/publish are gone.
     const response = await request({
       method: 'POST',
       url: `/content/${CONTENT_ID}/publish`,
-      user: VIEWER,
+      user: OWNER,
       payload: {},
     });
 
-    expect(response.statusCode).toBe(403);
-    expect(response.json().message).toMatch(/ADMIN/);
+    expect(response.statusCode).toBe(404);
+    expect(contentServiceStub.findOne).not.toHaveBeenCalled();
   });
 
   it('resolves the brand through the content id for nested routes', async () => {

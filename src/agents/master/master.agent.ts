@@ -17,18 +17,16 @@ import { OrchestratorAgent } from '../orchestrator/orchestrator.agent.js';
 import { SocialAccountsService } from '../../social/social-accounts.service.js';
 import { PlatformSpecService } from '../../social/platform-spec/platform-spec.service.js';
 import { DraftsService } from '../tools/drafts.service.js';
-import { PublishingService } from '../../publishing/publishing.service.js';
 import { createMarketingAgentTool } from '../tools/marketing-agent.tool.js';
 import { createPostAgentTool } from '../tools/post-agent.tool.js';
+import { MarketingLoopTools } from '../../marketing-loop/tools/marketing-loop.tools.js';
 import { MASTER_AGENT_SYSTEM_PROMPT } from './master.prompt.js';
-import type { FakePublishOutcome } from '../../publishing/publishing.types.js';
 
 export interface RunMasterAgentInput {
   brandId: string;
   userId: string;
   conversationId: string;
   message: string;
-  fakeOutcome?: FakePublishOutcome;
 }
 
 export interface RunMasterAgentOutput {
@@ -69,8 +67,8 @@ export class MasterAgent {
     private readonly socialAccountsService: SocialAccountsService,
     private readonly platformSpecService: PlatformSpecService,
     private readonly draftsService: DraftsService,
-    private readonly publishingService: PublishingService,
     configService: ConfigService,
+    private readonly marketingLoopTools: MarketingLoopTools,
   ) {
     this.config = configService.getOrThrow<AppConfig>(CONFIG_KEY);
   }
@@ -92,7 +90,9 @@ export class MasterAgent {
 
   /**
    * Executes one conversational turn with the Master Agent.
-   * Master Agent has two primary tools: marketing_agent and post_agent.
+   * Its tools create content, read accounts and platform rules, save drafts and
+   * drive the marketing loop. None of them publishes or schedules: post-agent is
+   * the only system that publishes (docs/BUILD_PLAN.md §8, §11.4).
    */
   async run(input: RunMasterAgentInput): Promise<RunMasterAgentOutput> {
     const { brandId, userId, conversationId, message: userMessageText } = input;
@@ -129,31 +129,19 @@ export class MasterAgent {
 
     const historyMessages: ModelMessage[] = dbMessages.map((m) => {
       if (m.role === MessageRole.USER) {
-        return {
-          role: 'user' as const,
-          content:
-            typeof m.content === 'object' && m.content && 'text' in m.content
-              ? String((m.content as any).text)
-              : JSON.stringify(m.content),
-        };
+        return { role: 'user' as const, content: messageText(m.content) };
       }
       if (m.role === MessageRole.TOOL) {
-        const c = m.content as any;
+        const c = m.content as { toolName?: unknown; result?: unknown } | null;
         return {
           role: 'assistant' as const,
-          content: `[Tool result: ${c.toolName}] ${JSON.stringify(c.result)}`,
+          content: `[Tool result: ${String(c?.toolName)}] ${JSON.stringify(c?.result)}`,
         };
       }
-      return {
-        role: 'assistant' as const,
-        content:
-          typeof m.content === 'object' && m.content && 'text' in m.content
-            ? String((m.content as any).text)
-            : JSON.stringify(m.content),
-      };
+      return { role: 'assistant' as const, content: messageText(m.content) };
     });
 
-    // 4. Instantiate the two primary tools
+    // 4. Instantiate the tools
     const marketingAgentTool = createMarketingAgentTool(
       {
         prisma: this.prisma,
@@ -167,20 +155,14 @@ export class MasterAgent {
         socialAccountsService: this.socialAccountsService,
         platformSpecService: this.platformSpecService,
         draftsService: this.draftsService,
-        publishingService: this.publishingService,
-        prisma: this.prisma,
       },
-      {
-        brandId,
-        userId,
-        conversationId,
-        requireConfirmation: this.config.agent.requireConfirmation,
-      },
+      { brandId, userId, conversationId },
     );
 
     const tools = {
       marketing_agent: marketingAgentTool,
       post_agent: postAgentTool,
+      ...this.marketingLoopTools.create({ brandId, userId, conversationId }),
     };
 
     const controller = new AbortController();
@@ -203,7 +185,7 @@ export class MasterAgent {
       const recordedToolCalls: Array<{ name: string; input: unknown; result: unknown }> = [];
       for (const step of response.steps) {
         for (const tc of step.toolCalls || []) {
-          const tr = (step.toolResults || []).find((r: any) => r.toolCallId === tc.toolCallId);
+          const tr = (step.toolResults || []).find((r) => r.toolCallId === tc.toolCallId);
           recordedToolCalls.push({
             name: tc.toolName,
             input: tc.input,
@@ -242,7 +224,7 @@ export class MasterAgent {
         data: {
           status: AgentRunStatus.SUCCEEDED,
           output: { reply: replyText },
-          toolCalls: recordedToolCalls as any,
+          toolCalls: recordedToolCalls as unknown as Prisma.InputJsonValue,
           completedAt: new Date(),
         },
       });
@@ -254,13 +236,14 @@ export class MasterAgent {
         include: { assets: true },
       });
 
+      const latestCopy = latestContent?.copy as { headline?: string; caption?: string } | null;
       const formattedContent = latestContent
         ? {
             id: latestContent.id,
             platform: latestContent.platform,
             status: latestContent.status,
-            headline: (latestContent.copy as any)?.headline,
-            caption: (latestContent.copy as any)?.caption,
+            headline: latestCopy?.headline,
+            caption: latestCopy?.caption,
             assets: latestContent.assets.map((a) => ({
               id: a.id,
               url: a.publicUrl || a.storageKey,
@@ -305,10 +288,13 @@ export class MasterAgent {
         toolCalls: recordedToolCalls,
         agentRunId: agentRun.id,
       };
-    } catch (error: any) {
+    } catch (error: unknown) {
       clearTimeout(timeoutHandle);
       const rawError = error instanceof Error ? error.message : String(error);
-      this.logger.error(`[MasterAgent] Error during execution: ${rawError}`, error?.stack);
+      this.logger.error(
+        `[MasterAgent] Error during execution: ${rawError}`,
+        error instanceof Error ? error.stack : undefined,
+      );
 
       const userReply = 'An error occurred while processing your request. Please try again.';
 
@@ -339,4 +325,11 @@ export class MasterAgent {
       };
     }
   }
+}
+
+/** A stored message's text, or its JSON when it has no `text` field. */
+function messageText(content: Prisma.JsonValue): string {
+  return typeof content === 'object' && content && 'text' in content
+    ? String((content as { text?: unknown }).text)
+    : JSON.stringify(content);
 }

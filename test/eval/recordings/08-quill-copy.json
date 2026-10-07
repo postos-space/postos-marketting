@@ -1,0 +1,47 @@
+{
+  "fixture": "08-quill-copy",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "The button-rewrite post beat median by 1.5x; specific, test-backed craft content leads the market.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "headline craft",
+        "format": "text",
+        "hook_type": "stat",
+        "cta_type": "comment",
+        "angle": "What we look for when a headline names the reader's job instead of the product's features",
+        "platforms": [
+          "LINKEDIN"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "LINKEDIN",
+          "text": "In our last twenty landing page reviews, the headlines that named the reader's job outperformed the ones that named the product.\n\n\"Close your books by the 3rd\" gives a finance lead a reason to keep reading. \"AI-powered accounting platform\" gives them a category.\n\nWe do not count words. We ask one question: would the reader recognise their own Monday in this line?\n\nWhat is the most specific headline you have shipped this year?",
+          "hashtags": [
+            "#copywriting",
+            "#saasmarketing",
+            "#landingpages"
+          ]
+        }
+      ],
+      "renderSpec": null
+    }
+  ]
+}

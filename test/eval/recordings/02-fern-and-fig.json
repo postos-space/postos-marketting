@@ -1,0 +1,67 @@
+{
+  "fixture": "02-fern-and-fig",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "The last post sat slightly under median; saveable care advice is outperforming in the market. Plan a practical light-placement post.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "plant care",
+        "format": "single_image",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "angle": "Show how to read a window's light by the shadow your hand casts, so people place each plant where it will thrive",
+        "platforms": [
+          "INSTAGRAM",
+          "FACEBOOK"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1",
+          "S2"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "Not sure if a spot is bright enough? Hold your hand a foot above the sill at noon.\n\nA crisp shadow means bright light \u2014 cacti and succulents will be happy. A soft, fuzzy shadow is medium light, great for pothos. Barely any shadow? That corner suits a ZZ plant.\n\nSave this for the next time you rearrange.",
+          "hashtags": [
+            "#plantcare",
+            "#houseplants",
+            "#plantparent",
+            "#indoorplants",
+            "#apartmentplants",
+            "#fernandfig",
+            "#plantlight",
+            "#urbanjungle"
+          ]
+        },
+        {
+          "platform": "FACEBOOK",
+          "text": "Here's a 10-second test for any window: at noon, hold your hand a foot above the sill and look at the shadow. Sharp edges mean bright light, soft edges mean medium, and almost nothing means low light. Which spot in your home are you testing first?",
+          "hashtags": [
+            "#plantcare",
+            "#houseplants"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "Read your light",
+        "subtext": "The hand-shadow test",
+        "layoutId": "headline_bottom",
+        "backdropPrompt": "A hand casting a soft shadow on a sunlit white windowsill with a small potted pothos, airy and bright, no text"
+      }
+    }
+  ]
+}

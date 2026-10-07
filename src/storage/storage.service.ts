@@ -111,4 +111,12 @@ export class StorageService implements OnModuleInit {
       expiresInSeconds ?? this.config.storage.signedUrlTtlSeconds,
     );
   }
+
+  getSignedUploadUrl(key: string, contentType: string, expiresInSeconds?: number): Promise<string> {
+    return this.provider.getSignedUploadUrl(
+      key,
+      contentType,
+      expiresInSeconds ?? this.config.storage.signedUrlTtlSeconds,
+    );
+  }
 }

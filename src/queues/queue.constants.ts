@@ -3,21 +3,21 @@ export const QUEUE_CONTENT_GENERATION = 'content-generation';
 export const QUEUE_IMAGE_GENERATION = 'image-generation';
 export const QUEUE_IMAGE_RENDERING = 'image-rendering';
 export const QUEUE_ANALYTICS = 'analytics';
-export const QUEUE_PUBLISHING = 'publishing';
+/** Every marketing-loop job; the payload's `type` picks the handler. */
+export const QUEUE_MARKETING = 'marketing';
 
 export const ALL_QUEUES = [
   QUEUE_CONTENT_GENERATION,
   QUEUE_IMAGE_GENERATION,
   QUEUE_IMAGE_RENDERING,
   QUEUE_ANALYTICS,
-  QUEUE_PUBLISHING,
+  QUEUE_MARKETING,
 ] as const;
 
 export type QueueName = (typeof ALL_QUEUES)[number];
 
 export const JOB_GENERATE_CONTENT = 'generate-content';
 export const JOB_SYNC_PERFORMANCE = 'sync-performance';
-export const JOB_PUBLISH_CONTENT = 'publish-content';
 
 /**
  * Attempt budget for a job.

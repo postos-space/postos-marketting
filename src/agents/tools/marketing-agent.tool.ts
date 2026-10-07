@@ -7,6 +7,7 @@ import {
   Platform,
 } from '@prisma/client';
 import type { PrismaService } from '../../prisma/prisma.service.js';
+import type { Copy } from '../agent.schemas.js';
 import type { OrchestratorAgent } from '../orchestrator/orchestrator.agent.js';
 
 export interface MarketingAgentToolDeps {
@@ -103,7 +104,10 @@ export function createMarketingAgentTool(deps: MarketingAgentToolDeps, defaultBr
           };
         }
 
-        const copy = (completedContent.copy ?? {}) as Record<string, any>;
+        // `copy` is a nullable JSON column holding the copywriter's CopySchema
+        // output (ContentMapper reads it the same way). Partial because a row
+        // may hold no copy yet; a missing field falls back to '' below.
+        const copy = (completedContent.copy ?? {}) as Partial<Copy>;
 
         return {
           success: true,
@@ -127,7 +131,7 @@ export function createMarketingAgentTool(deps: MarketingAgentToolDeps, defaultBr
           qa: completedContent.qa,
           summary: `Marketing content generated successfully for ${input.platform} (${input.contentType}). Caption: "${copy.caption || copy.body || copy.headline || ''}"`,
         };
-      } catch (err: any) {
+      } catch (err: unknown) {
         return {
           success: false,
           contentId: content.id,

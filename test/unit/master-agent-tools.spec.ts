@@ -1,7 +1,7 @@
 import { jest } from '@jest/globals';
-import { Platform, PostStatus, ValidationStatus, VariantStatus } from '@prisma/client';
+import { Platform, PostStatus } from '@prisma/client';
 import { createMarketingAgentTool } from '../../src/agents/tools/marketing-agent.tool.js';
-import { createPostAgentTool } from '../../src/agents/tools/post-agent.tool.js';
+import { POST_AGENT_ACTIONS, createPostAgentTool } from '../../src/agents/tools/post-agent.tool.js';
 
 describe('Agent Tools: Marketing Agent and Post Agent', () => {
   const brandId = '00000000-0000-0000-0000-000000000001';
@@ -79,8 +79,6 @@ describe('Agent Tools: Marketing Agent and Post Agent', () => {
           socialAccountsService: mockSocialAccountsService,
           platformSpecService: {} as any,
           draftsService: {} as any,
-          publishingService: {} as any,
-          prisma: {} as any,
         },
         { brandId, userId, conversationId },
       );
@@ -108,8 +106,6 @@ describe('Agent Tools: Marketing Agent and Post Agent', () => {
           socialAccountsService: {} as any,
           platformSpecService: mockSpecService,
           draftsService: {} as any,
-          publishingService: {} as any,
-          prisma: {} as any,
         },
         { brandId, userId, conversationId },
       );
@@ -143,8 +139,6 @@ describe('Agent Tools: Marketing Agent and Post Agent', () => {
           socialAccountsService: {} as any,
           platformSpecService: {} as any,
           draftsService: mockDraftsService,
-          publishingService: {} as any,
-          prisma: {} as any,
         },
         { brandId, userId, conversationId },
       );
@@ -165,100 +159,30 @@ describe('Agent Tools: Marketing Agent and Post Agent', () => {
       );
     });
 
-    it('dispatches publish_post', async () => {
-      const mockDraftsService: any = {
-        checkPublishEligibility: (jest.fn() as any).mockResolvedValue({ eligible: true }),
-      };
-      const mockPublishingService: any = {
-        publishPostNow: (jest.fn() as any).mockResolvedValue({
-          postId: 'post-1',
-          postStatus: PostStatus.PUBLISHED,
-          published: [
-            {
-              platform: Platform.LINKEDIN,
-              accountName: 'Company',
-              externalPostId: 'li-123',
-            },
-          ],
-          failed: [],
-          needsReview: [],
-        }),
-      };
-
+    it('offers no publish or schedule action (post-agent is the only publisher)', async () => {
       const tool = createPostAgentTool(
         {
           socialAccountsService: {} as any,
           platformSpecService: {} as any,
-          draftsService: mockDraftsService,
-          publishingService: mockPublishingService,
-          prisma: {} as any,
-        },
-        { brandId, userId, conversationId, requireConfirmation: false },
-      );
-
-      const result: any = await (tool as any).execute({
-        action: 'publish_post',
-        postId: '00000000-0000-0000-0000-000000000099',
-      });
-
-      expect(result.success).toBe(true);
-      expect(result.outcome.published[0].externalPostId).toBe('li-123');
-    });
-
-    it('bridges marketing content to publish via publish_marketing_content', async () => {
-      const mockPrisma: any = {
-        content: {
-          findUnique: (jest.fn() as any).mockResolvedValue({
-            id: 'content-999',
-            brandId,
-            platform: Platform.LINKEDIN,
-            copy: { caption: 'Launch announcement!' },
-            hashtags: ['launch', 'news'],
-          }),
-        },
-      };
-
-      const mockDraftsService: any = {
-        createDraft: (jest.fn() as any).mockResolvedValue({ postId: 'post-999' }),
-      };
-
-      const mockPublishingService: any = {
-        publishPostNow: (jest.fn() as any).mockResolvedValue({
-          postId: 'post-999',
-          postStatus: PostStatus.PUBLISHED,
-          published: [{ platform: Platform.LINKEDIN, externalPostId: 'ext-999' }],
-          failed: [],
-          needsReview: [],
-        }),
-      };
-
-      const tool = createPostAgentTool(
-        {
-          socialAccountsService: {} as any,
-          platformSpecService: {} as any,
-          draftsService: mockDraftsService,
-          publishingService: mockPublishingService,
-          prisma: mockPrisma,
+          draftsService: {} as any,
         },
         { brandId, userId, conversationId },
       );
 
-      const result: any = await (tool as any).execute({
-        action: 'publish_marketing_content',
-        contentId: '00000000-0000-0000-0000-000000000999',
-      });
+      expect([...POST_AGENT_ACTIONS]).toEqual([
+        'list_connected_accounts',
+        'get_platform_rules',
+        'create_post_draft',
+      ]);
+      expect(tool.description).toContain('cannot publish or schedule');
 
-      expect(result.success).toBe(true);
-      expect(result.postId).toBe('post-999');
-      expect(mockDraftsService.createDraft).toHaveBeenCalledWith(
-        expect.objectContaining({
-          variants: [
-            expect.objectContaining({
-              text: 'Launch announcement!\n\n#launch #news',
-            }),
-          ],
-        }),
-      );
+      const schema = (tool as any).inputSchema;
+      for (const action of ['publish_post', 'publish_marketing_content', 'schedule_post']) {
+        expect(schema.safeParse({ action }).success).toBe(false);
+        // Even past the schema, the tool has nothing that publishes.
+        const result: any = await (tool as any).execute({ action, postId: 'p', contentId: 'c' });
+        expect(result).toEqual({ success: false, error: `Unknown action: ${action}` });
+      }
     });
   });
 });

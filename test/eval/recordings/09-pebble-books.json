@@ -1,0 +1,65 @@
+{
+  "fixture": "09-pebble-books",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Question-led book picks are above normal in the market, and community posts are doing well for this account.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "reading at home",
+        "format": "single_image",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "angle": "Ask families about the silly voice they do for one character, and share the one our staff are known for",
+        "platforms": [
+          "INSTAGRAM",
+          "FACEBOOK"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "Which character gets the silliest voice at your bedtime reading?\n\nAt the shop, Maya's grumpy troll voice is famous \u2014 kids ask for it by name on Sundays, and a few parents have admitted to practising it at home.\n\nTell us the character, and we'll try your voice at story time.",
+          "hashtags": [
+            "#readaloud",
+            "#bedtimestories",
+            "#kidsbooks",
+            "#picturebooks",
+            "#pebblebooks",
+            "#storytime",
+            "#raisingreaders",
+            "#booklovers"
+          ]
+        },
+        {
+          "platform": "FACEBOOK",
+          "text": "Every family has one: the character who gets the ridiculous voice at bedtime. Ours is Maya's grumpy troll, requested by name every Sunday. Which character gets the silly voice in your house?",
+          "hashtags": [
+            "#readaloud"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "Who gets the silly voice?",
+        "subtext": "Bedtime reading, your way",
+        "layoutId": "headline_top",
+        "backdropPrompt": "A cosy reading nook with a stack of colourful picture books, a small lamp and a knitted blanket, warm evening light, no text"
+      }
+    }
+  ]
+}

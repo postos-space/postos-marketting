@@ -1,0 +1,59 @@
+{
+  "id": "06-cobalt-bikes",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Cobalt Bikes",
+    "industry": "Bike repair",
+    "description": "Repair shop and weekend group rides",
+    "voice": "direct, mechanic-to-rider, a bit of humour",
+    "targetAudience": "commuters and weekend riders",
+    "bannedWords": [
+      "unbreakable"
+    ],
+    "bannedTopics": [],
+    "pillars": [
+      "maintenance",
+      "group rides",
+      "commuting"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM",
+    "X"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "reel",
+        "hook_type": "contrarian",
+        "cta_type": "comment",
+        "topic_pillar": "maintenance"
+      },
+      "outlierScore": 4.4,
+      "brandFit": 0.85,
+      "sourceCaption": "You are over-oiling your chain. One drop per link, wipe the outside, done. Your drivetrain will thank you."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "stat",
+        "cta_type": "share",
+        "topic_pillar": "commuting"
+      },
+      "outlierScore": 2.0,
+      "brandFit": 0.75,
+      "sourceCaption": "Commuting by bike twice a week saved our rider Sam 400 dollars in parking this year."
+    }
+  ],
+  "focus": {
+    "excerpt": "Sunday ride recap: 48 km and one flat",
+    "platforms": [
+      "INSTAGRAM"
+    ],
+    "engagementRate": 0.06,
+    "accountMedian": 0.05
+  }
+}

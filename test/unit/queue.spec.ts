@@ -1,5 +1,6 @@
 import { jest } from '@jest/globals';
 import { Logger } from '@nestjs/common';
+import type { SendMessageCommand } from '@aws-sdk/client-sqs';
 import type { SQSRecord } from 'aws-lambda';
 import { SqsQueuePublisher, InlineQueuePublisher } from '../../src/queues/queue.publisher.js';
 import { JobDispatcher } from '../../src/queues/job-dispatcher.js';
@@ -9,7 +10,7 @@ import {
   PermanentJobError,
   QUEUE_ANALYTICS,
   QUEUE_CONTENT_GENERATION,
-  QUEUE_PUBLISHING,
+  QUEUE_MARKETING,
   type JobEnvelope,
 } from '../../src/queues/queue.constants.js';
 import {
@@ -146,13 +147,13 @@ describe('JobDispatcher', () => {
   function build() {
     const contentGeneration = { handle: jest.fn(async () => 'content') };
     const analytics = { handle: jest.fn(async () => 'analytics') };
-    const publishing = { handle: jest.fn(async () => 'publishing') };
+    const marketing = { handle: jest.fn(async () => 'marketing') };
     const dispatcher = new JobDispatcher(
       contentGeneration as never,
       analytics as never,
-      publishing as never,
+      marketing as never,
     );
-    return { dispatcher, contentGeneration, analytics, publishing };
+    return { dispatcher, contentGeneration, analytics, marketing };
   }
 
   it('routes each queue to its handler and passes the attempt through', async () => {
@@ -165,7 +166,28 @@ describe('JobDispatcher', () => {
     expect(contentGeneration.handle).toHaveBeenCalledWith(payload, 2, 3);
 
     await expect(dispatcher.dispatch(QUEUE_ANALYTICS, payload, 1)).resolves.toBe('analytics');
-    await expect(dispatcher.dispatch(QUEUE_PUBLISHING, payload, 1)).resolves.toBe('publishing');
+  });
+
+  it('has no publishing queue: a stray publish message is refused permanently', async () => {
+    // post-agent is the only system that publishes (BUILD_PLAN §8, §11.4). A
+    // message left over from the retired publisher must be deleted, not retried.
+    const { dispatcher, contentGeneration, analytics, marketing } = build();
+    const leftover = { publicationId: 'pub-1', requestId: 'req-1' };
+
+    await expect(dispatcher.dispatch('publishing', leftover, 1)).rejects.toBeInstanceOf(
+      PermanentJobError,
+    );
+    expect(contentGeneration.handle).not.toHaveBeenCalled();
+    expect(analytics.handle).not.toHaveBeenCalled();
+    expect(marketing.handle).not.toHaveBeenCalled();
+  });
+
+  it('routes the marketing queue to the marketing processor with the attempt budget', async () => {
+    const { dispatcher, marketing } = build();
+    const job = { type: 'MARKETING_WATCH' };
+
+    await expect(dispatcher.dispatch(QUEUE_MARKETING, job, 2, 3)).resolves.toBe('marketing');
+    expect(marketing.handle).toHaveBeenCalledWith(job, 2, 3);
   });
 
   it('refuses an unknown queue permanently rather than looping until the DLQ', async () => {
@@ -266,13 +288,16 @@ describe('SqsQueuePublisher', () => {
   const URLS = {
     [QUEUE_CONTENT_GENERATION]: 'https://sqs.us-east-1.amazonaws.com/1/content-generation',
     [QUEUE_ANALYTICS]: '',
-    [QUEUE_PUBLISHING]: '',
     'image-generation': '',
     'image-rendering': '',
   } as never;
 
   function build(urls: unknown = URLS) {
-    const send = jest.fn(async () => ({ MessageId: 'sqs-message-1' }));
+    // Typed with the real SQSClient.send argument, so the assertions below read
+    // the command's actual input shape instead of casting an untyped call.
+    const send = jest.fn<(command: SendMessageCommand) => Promise<{ MessageId: string }>>(
+      async () => ({ MessageId: 'sqs-message-1' }),
+    );
     const publisher = new SqsQueuePublisher({ send } as never, urls as never);
     return { publisher, send };
   }
@@ -287,7 +312,7 @@ describe('SqsQueuePublisher', () => {
     );
 
     expect(messageId).toBe('sqs-message-1');
-    const input = (send.mock.calls[0][0] as { input: Record<string, unknown> }).input;
+    const input = send.mock.calls[0][0].input;
     expect(JSON.parse(input.MessageBody as string)).toEqual({
       queue: QUEUE_CONTENT_GENERATION,
       jobName: 'generate-content',
@@ -309,7 +334,7 @@ describe('SqsQueuePublisher', () => {
       delaySeconds: 30,
     });
 
-    const input = (send.mock.calls[0][0] as { input: Record<string, unknown> }).input;
+    const input = send.mock.calls[0][0].input;
     expect(input.MessageGroupId).toBe(QUEUE_CONTENT_GENERATION);
     expect(input.MessageDeduplicationId).toBe(JOB_RECORD_ID);
     expect(input.DelaySeconds).toBeUndefined();

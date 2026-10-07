@@ -10,7 +10,6 @@ export class ContentValidatorService {
   /**
    * Validates draft post variant content against platform-specific specifications.
    * Deterministically enforces required fields and hard constraints.
-   * Ignores the `_fake` debugging/testing key.
    */
   validate(platform: Platform, content: Record<string, unknown>): ValidationResult {
     const errors: ValidationError[] = [];
@@ -30,12 +29,9 @@ export class ContentValidatorService {
       };
     }
 
-    // Clone content without _fake key
-    const { _fake: _, ...cleanContent } = content;
-
     // 2. Required fields check
     for (const field of spec.contentSchema.requiredFields) {
-      const val = cleanContent[field];
+      const val = content[field];
       if (val === undefined || val === null) {
         errors.push({
           field,
@@ -56,7 +52,7 @@ export class ContentValidatorService {
 
     // 3. Hard constraints check
     for (const [field, constraints] of Object.entries(spec.hardConstraints)) {
-      const val = cleanContent[field];
+      const val = content[field];
       if (typeof val === 'string') {
         if (constraints.maxLength !== undefined && val.length > constraints.maxLength) {
           errors.push({

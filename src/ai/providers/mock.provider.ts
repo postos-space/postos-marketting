@@ -11,6 +11,11 @@ import {
 } from '../../agents/agent.schemas.js';
 import { ProviderResponseError } from '../../common/errors/app.errors.js';
 import {
+  STRATEGIST_SCHEMA_NAME,
+  WRITER_SCHEMA_NAME,
+} from '../../marketing-loop/marketing.schemas.js';
+import { mockStrategistFixture, mockWriterFixture } from './mock-marketing.fixtures.js';
+import {
   AIProvider,
   GenerateObjectInput,
   GenerateObjectResult,
@@ -212,6 +217,12 @@ export class MockAIProvider implements AIProvider {
         // The mock always passes; deterministic QA rules run separately and are
         // what the tests actually assert against.
         return { passed: true, issues: [], warnings: [] };
+
+      case STRATEGIST_SCHEMA_NAME:
+        return mockStrategistFixture(prompt);
+
+      case WRITER_SCHEMA_NAME:
+        return mockWriterFixture(prompt);
 
       default:
         throw new ProviderResponseError(

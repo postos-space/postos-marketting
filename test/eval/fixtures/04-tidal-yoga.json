@@ -1,0 +1,61 @@
+{
+  "id": "04-tidal-yoga",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Tidal Yoga",
+    "industry": "Yoga studio",
+    "description": "Beachside studio with slow flow and restorative classes",
+    "voice": "calm, inviting, never preachy",
+    "targetAudience": "busy professionals new to yoga",
+    "bannedWords": [
+      "detox",
+      "cure"
+    ],
+    "bannedTopics": [
+      "weight loss"
+    ],
+    "pillars": [
+      "beginner guidance",
+      "studio community",
+      "breathwork"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "reel",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "topic_pillar": "breathwork"
+      },
+      "outlierScore": 5.2,
+      "brandFit": 0.82,
+      "sourceCaption": "Try box breathing before your next meeting: in for four, hold for four, out for four, hold for four. Repeat three times."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "topic_pillar": "beginner guidance"
+      },
+      "outlierScore": 2.1,
+      "brandFit": 0.88,
+      "sourceCaption": "What stopped you from trying your first class? Be honest, we have heard everything."
+    }
+  ],
+  "focus": {
+    "excerpt": "Meet Ana, who teaches our Thursday restorative class",
+    "platforms": [
+      "INSTAGRAM"
+    ],
+    "engagementRate": 0.052,
+    "accountMedian": 0.047
+  }
+}

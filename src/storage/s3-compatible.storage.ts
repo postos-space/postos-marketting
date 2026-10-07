@@ -126,6 +126,18 @@ export class S3CompatibleStorage implements StorageProvider {
     );
   }
 
+  async getSignedUploadUrl(
+    key: string,
+    contentType: string,
+    expiresInSeconds?: number,
+  ): Promise<string> {
+    return getSignedUrl(
+      this.client,
+      new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }),
+      { expiresIn: expiresInSeconds ?? this.options.signedUrlTtlSeconds },
+    );
+  }
+
   /** Creates the bucket if missing — convenient for MinIO on first boot. */
   async ensureBucket(): Promise<void> {
     try {

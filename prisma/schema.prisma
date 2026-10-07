@@ -191,6 +191,67 @@ enum AccountType {
   ORGANIZATION
 }
 
+// ───────────────────────────────────────────── marketing loop enums ─────────
+
+enum SignalSource {
+  COMPETITOR
+  HASHTAG
+}
+
+enum BatchPlanStatus {
+  AWAITING_APPROVAL
+  APPROVED
+  REJECTED
+  CLOSED
+  EXPIRED
+  SUPERSEDED
+}
+
+enum PostBriefKind {
+  NEXT_POST
+  BATCH
+}
+
+/// See src/marketing-loop/brief-transitions.pure.ts for the legal edges.
+enum PostBriefStatus {
+  PLANNED
+  AWAITING_IMAGE
+  WRITTEN
+  GATED
+  HANDED_OFF
+  DROPPED
+  HANDOFF_REJECTED
+  HANDOFF_FAILED
+}
+
+enum ImageSource {
+  GENERATE
+  USER_UPLOAD
+}
+
+/// Shown to the approver in post-agent as `jevCheck: passed | skipped`.
+enum JevCheckStatus {
+  PENDING
+  PASSED
+  SKIPPED
+}
+
+/// Shown to the approver as `originality: checked | unchecked`.
+enum OriginalityStatus {
+  PENDING
+  CHECKED
+  UNCHECKED
+}
+
+enum AnalyzedPostStatus {
+  /// MARKETING_NEXT_POST enqueued, brief not planned yet.
+  QUEUED
+  PLANNED
+  /// A sibling variant of a post that was analyzed through another variant.
+  SKIPPED
+  FAILED
+}
+
 // ─────────────────────────────────────────────────────────────── models ─────
 
 model User {
@@ -237,6 +298,17 @@ model Brand {
   accentColor    String  @default("#FF4D2E")
   fontFamily     String  @default("Inter")
 
+  /// The post-agent workspace and client this brand hands drafts to. Both set
+  /// means the brand is linked and the marketing loop runs for it. The API key
+  /// for that client lives in SSM, keyed by brand id — never in this table.
+  postosWorkspaceId String?
+  postosClientId    String?
+  /// The brand's content pillars (a JSON array of names). Jev tags topics
+  /// against these plus "other".
+  currentPillarSet  Json    @default("[]")
+  /// Bumped whenever the pillars change; lift is only computed within one.
+  pillarSetVersion  Int     @default(1)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -254,6 +326,13 @@ model Brand {
   jobs           GenerationJob[]
   events         AnalyticsEvent[]
   performances   CreativePerformance[]
+
+  competitorHandles CompetitorHandle[]
+  seedHashtags      SeedHashtag[]
+  trendSignals      TrendSignal[]
+  analyzedPosts     AnalyzedPost[]
+  batchPlans        BatchPlan[]
+  postBriefs        PostBrief[]
 
   @@index([ownerId])
   @@map("brands")
@@ -428,6 +507,7 @@ model Content {
   jobs           GenerationJob[]
   memories       Memory[]
   events         AnalyticsEvent[]
+  postBrief      PostBrief?
 
   @@index([brandId, createdAt])
   @@index([brandId, platform, contentType])
@@ -816,3 +896,243 @@ model AgentRun {
   @@map("agent_runs")
 }
 
+// ───────────────────────────────────────────── marketing loop models ────────
+//
+// Scout + Analyst → Strategist → Writers → gate → handoff to post-agent. See
+// docs/BUILD_PLAN.md §6 and docs/designs/marketing-agent-loop.md.
+
+/// A competitor (business or creator account) the Scout reads through
+/// Business Discovery. Validated with one call when it is added.
+model CompetitorHandle {
+  id             String   @id @default(uuid()) @db.Uuid
+  brandId        String   @db.Uuid
+  /// Instagram username, lowercase, without "@".
+  username       String
+  followersCount Int?
+  validatedAt    DateTime
+  createdAt      DateTime @default(now())
+
+  brand   Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  /// Removing a competitor deletes its signals immediately (Meta Platform Data).
+  signals TrendSignal[]
+
+  @@unique([brandId, username])
+  @@map("competitor_handles")
+}
+
+model SeedHashtag {
+  id        String   @id @default(uuid()) @db.Uuid
+  brandId   String   @db.Uuid
+  /// Lowercase, without "#".
+  tag       String
+  createdAt DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, tag])
+  @@map("seed_hashtags")
+}
+
+/// The house account's rolling 7-day hashtag budget (30 unique hashtags).
+/// Keyed by tag because the budget must be checked before ig_hashtag_search
+/// returns the id; the id is kept so a reuse can skip that search.
+model HashtagBudgetUse {
+  id          String   @id @default(uuid()) @db.Uuid
+  tag         String   @unique
+  hashtagId   String?
+  firstUsedAt DateTime
+
+  @@index([firstUsedAt])
+  @@map("hashtag_budget_uses")
+}
+
+/// Graph API calls reserved against the house account's hourly budget.
+model MetaCallReservation {
+  id         String   @id @default(uuid()) @db.Uuid
+  calls      Int
+  purpose    String
+  reservedAt DateTime @default(now())
+
+  @@index([reservedAt])
+  @@map("meta_call_reservations")
+}
+
+/// One ranked competitor or hashtag post. Captions and media are never stored:
+/// only counts, derived labels, scores and a one-way MinHash fingerprint.
+/// Deleted after 90 days, and at once when its competitor or brand goes.
+model TrendSignal {
+  id                 String       @id @default(uuid()) @db.Uuid
+  brandId            String       @db.Uuid
+  competitorHandleId String?      @db.Uuid
+  /// Every candidate of one Scout run shares this id; the full ranked list is
+  /// what the backtest reads.
+  scoutRunId         String       @db.Uuid
+  source             SignalSource
+  mediaId            String
+  permalink          String?
+  /// Competitor username. Hashtag top media carries no owner.
+  handle             String?
+  hashtag            String?
+  mediaType          String
+  likeCount          Int?
+  commentsCount      Int          @default(0)
+  followersCount     Int?
+  postedAt           DateTime
+  /// { format, hook_type, cta_type, topic_pillar }
+  labels             Json         @default("{}")
+  pillarSetVersion   Int
+  outlierScore       Float
+  brandFit           Float
+  percentile         Float
+  finalScore         Float
+  rank               Int
+  /// In the top 15 handed to the Strategist.
+  selected           Boolean      @default(false)
+  minhash            Int[]        @default([])
+  createdAt          DateTime     @default(now())
+
+  brand            Brand             @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  competitorHandle CompetitorHandle? @relation(fields: [competitorHandleId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, createdAt])
+  @@index([brandId, scoutRunId])
+  @@index([createdAt])
+  @@map("trend_signals")
+}
+
+/// A post-agent variant the watch job has already acted on. The unique variant
+/// id is what makes MARKETING_WATCH idempotent.
+model AnalyzedPost {
+  id              String             @id @default(uuid()) @db.Uuid
+  brandId         String             @db.Uuid
+  postosVariantId String             @unique
+  postosPostId    String
+  platform        Platform?
+  status          AnalyzedPostStatus @default(QUEUED)
+  /// The NEXT_POST brief planned from this post, once there is one.
+  briefId         String?            @db.Uuid
+  analyzedAt      DateTime           @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, analyzedAt])
+  @@index([postosPostId])
+  @@map("analyzed_posts")
+}
+
+/// An on-request plan for N posts, reviewed in chat before anything is written.
+/// At most one per brand is AWAITING_APPROVAL; a new one supersedes it.
+model BatchPlan {
+  id                 String          @id @default(uuid()) @db.Uuid
+  brandId            String          @db.Uuid
+  conversationId     String?         @db.Uuid
+  requestedById      String?         @db.Uuid
+  status             BatchPlanStatus @default(AWAITING_APPROVAL)
+  requestedCount     Int
+  pillarSetVersion   Int
+  /// BatchPlanSchema (src/marketing-loop/marketing.schemas.ts); edits are
+  /// re-validated against it before they are stored.
+  plan               Json
+  /// Stage 1 (signals + drivers) the plan was built from; a re-plan reuses it
+  /// while it is under 24 hours old.
+  stage1             Json            @default("{}")
+  stage1At           DateTime
+  degraded           String[]        @default([])
+  /// Rejections so far in this chain of re-plans; the third closes it.
+  rejectCount        Int             @default(0)
+  feedback           String?
+  previousPlanId     String?         @db.Uuid
+  /// The MARKETING_BATCH_PLAN request this plan answers; a redelivered SQS
+  /// message finds the plan it already made instead of making a second one.
+  requestKey         String?         @unique
+  expiresAt          DateTime
+  approvedAt         DateTime?
+  deliveryReportedAt DateTime?
+  createdAt          DateTime        @default(now())
+  updatedAt          DateTime        @updatedAt
+
+  brand  Brand       @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  briefs PostBrief[]
+
+  @@index([brandId, status])
+  @@map("batch_plans")
+}
+
+/// One post to write and hand to post-agent. Its id is the idempotency key and
+/// `externalRef` there, which is how Feedback finds the published result.
+model PostBrief {
+  id                   String            @id @default(uuid()) @db.Uuid
+  brandId              String            @db.Uuid
+  batchPlanId          String?           @db.Uuid
+  kind                 PostBriefKind
+  /// { pillar, format, hook_type, cta_type, angle, platforms, suggestedLocalTime? }
+  brief                Json
+  platforms            Platform[]
+  imageSource          ImageSource       @default(GENERATE)
+  userImageKey         String?
+  /// WriterOutput: per-platform text + hashtags, and the render spec.
+  draft                Json?
+  status               PostBriefStatus   @default(PLANNED)
+  /// One revision per brief, shared by gate REVISE and a handoff 422.
+  revisionsUsed        Int               @default(0)
+  /// Set while a rewrite is owed: the REVISE reason or post-agent's 422 errors.
+  revisionReason       String?
+  dropReason           String?
+  /// "own:hook_type=question" style ids; the prefix is the source.
+  driverIds            String[]          @default([])
+  /// TrendSignal ids the brief was built from.
+  signalIds            String[]          @default([])
+  /// [{ id, kind: driver|signal, source: own|competitor }]
+  attribution          Json              @default("[]")
+  pillarSetVersion     Int
+  /// The JPEG in our storage (rendered or the user's), kept for re-upload.
+  imageKey             String?
+  /// post-agent media id, and the image key it was uploaded from.
+  postosMediaId        String?
+  postosMediaKey       String?
+  postosPostId         String?
+  jevCheck             JevCheckStatus    @default(PENDING)
+  originality          OriginalityStatus @default(PENDING)
+  contentId            String?           @unique @db.Uuid
+  /// NEXT_POST only: the published post this brief follows up.
+  sourceAnalyzedPostId String?           @db.Uuid
+  conversationId       String?           @db.Uuid
+  handedOffAt          DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
+
+  brand     Brand          @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  batchPlan BatchPlan?     @relation(fields: [batchPlanId], references: [id], onDelete: SetNull)
+  content   Content?       @relation(fields: [contentId], references: [id], onDelete: SetNull)
+  outbox    HandoffOutbox?
+
+  @@index([brandId, createdAt])
+  @@index([brandId, kind, status])
+  @@index([batchPlanId])
+  @@map("post_briefs")
+}
+
+/// Written in the same transaction that gates a brief, so a crash between
+/// gating and enqueueing the handoff cannot strand it.
+model HandoffOutbox {
+  id         String    @id @default(uuid()) @db.Uuid
+  briefId    String    @unique @db.Uuid
+  enqueuedAt DateTime  @default(now())
+  /// When the MARKETING_HANDOFF message was published.
+  sentAt     DateTime?
+
+  brief PostBrief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt, enqueuedAt])
+  @@map("handoff_outbox")
+}
+
+/// Small shared state the loop needs across Lambda containers: the house
+/// token's last health check, consecutive failed weekly refreshes per brand.
+model MarketingSystemState {
+  key       String   @id
+  value     Json
+  updatedAt DateTime @updatedAt
+
+  @@map("marketing_system_state")
+}

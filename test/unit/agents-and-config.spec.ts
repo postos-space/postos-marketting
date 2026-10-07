@@ -1,5 +1,5 @@
 import { jest } from '@jest/globals';
-import { ContentStatus, ContentType, Objective, Platform } from '@prisma/client';
+import { ContentType, Objective, Platform } from '@prisma/client';
 import { HashtagAgent } from '../../src/agents/hashtag/hashtag.agent.js';
 import { VisualAgent, hardenImagePrompt } from '../../src/agents/visual/visual.agent.js';
 import { PromptContextBuilder } from '../../src/agents/prompt-context.builder.js';
@@ -17,8 +17,9 @@ import {
 } from '../../src/common/utils/retry.util.js';
 import { redact, safeErrorMessage } from '../../src/common/observability/redact.js';
 import { CreativePerformanceService } from '../../src/analytics/creative-performance.service.js';
-import { PublishingService } from '../../src/publishing/publishing.service.js';
 import { validateEnv } from '../../src/config/env.validation.js';
+import { buildConfig, CONFIG_KEY } from '../../src/config/configuration.js';
+import { ALL_QUEUES } from '../../src/queues/queue.constants.js';
 import { StorageService } from '../../src/storage/storage.service.js';
 import type { GenerationContext } from '../../src/agents/agent.types.js';
 
@@ -483,6 +484,50 @@ describe('environment validation', () => {
   it('accepts a real secret in production', () => {
     expect(() => validateEnv({ ...base, NODE_ENV: 'production' })).not.toThrow();
   });
+
+  it('carries no publisher config now that post-agent is the only publisher', () => {
+    // A deployment that still sets the retired variables must boot, and none of
+    // them may reach the app: there is no publishing queue, fake publisher or
+    // LinkedIn client left to read them.
+    const retired = {
+      SQS_PUBLISHING_URL: 'https://sqs.us-east-1.amazonaws.com/1/publishing',
+      FAKE_PUBLISHING_PLATFORMS: 'ALL',
+      LINKEDIN_CLIENT_ID: 'li-client',
+      LINKEDIN_CLIENT_SECRET: 'li-secret',
+      LINKEDIN_REDIRECT_URI: 'http://localhost:3000/social/linkedin/callback',
+      LINKEDIN_API_VERSION: '202608',
+      LINKEDIN_DEFAULT_VISIBILITY: 'CONNECTIONS',
+      AGENT_REQUIRE_CONFIRMATION: 'true',
+    };
+    const env = validateEnv({ ...base, ...retired });
+    for (const name of Object.keys(retired)) {
+      expect(env).not.toHaveProperty(name);
+    }
+
+    const config = buildConfig(env)[CONFIG_KEY];
+    expect(config).not.toHaveProperty('publishing');
+    expect(config.agent).toEqual({ maxSteps: 10 });
+    expect(Object.keys(config.queue.urls)).not.toContain('publishing');
+    expect(ALL_QUEUES).not.toContain('publishing');
+  });
+
+  it('holds no token-encryption key: nothing in marketing-agent stores or decrypts platform tokens', () => {
+    // CryptoService decrypted stored social-account tokens for the retired publisher, its only
+    // caller. A deployment that still sets the key boots, and the key reaches nothing.
+    const env = validateEnv({
+      ...base,
+      TOKEN_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString('base64'),
+      TOKEN_ENCRYPTION_KEY_VERSION: '2',
+    });
+    expect(env).not.toHaveProperty('TOKEN_ENCRYPTION_KEY');
+    expect(env).not.toHaveProperty('TOKEN_ENCRYPTION_KEY_VERSION');
+    expect(buildConfig(env)[CONFIG_KEY]).not.toHaveProperty('crypto');
+
+    // Unset, none is filled in either: no default key lives in the source.
+    const unset = validateEnv(base);
+    expect(unset).not.toHaveProperty('TOKEN_ENCRYPTION_KEY');
+    expect(JSON.stringify(buildConfig(unset))).not.toMatch(/tokenEncryption/i);
+  });
 });
 
 describe('storage key ownership', () => {
@@ -597,68 +642,5 @@ describe('CreativePerformanceService tenancy', () => {
       expect.objectContaining({ where: { contentId: CONTENT_ID } }),
     );
     expect(prisma.creativePerformance.create).toHaveBeenCalled();
-  });
-});
-
-describe('PublishingService.schedule', () => {
-  function serviceWith(options: {
-    status?: ContentStatus;
-    account?: { id: string; platform: Platform } | null;
-  }) {
-    const prisma = {
-      content: {
-        findUnique: jest.fn(async () => ({
-          id: 'content-1',
-          brandId: 'brand-1',
-          platform: Platform.INSTAGRAM,
-          status: options.status ?? ContentStatus.COMPLETED,
-        })),
-      },
-      socialAccount: { findFirst: jest.fn(async () => options.account ?? null) },
-      publication: { create: jest.fn(async (args: unknown) => args) },
-    };
-    return { service: new PublishingService(prisma as never), prisma };
-  }
-
-  it('rejects an explicit socialAccountId that does not resolve', async () => {
-    // Accepting this would create a Publication bound to no account, and the
-    // problem would only surface later in the worker as "no connected account".
-    const { service, prisma } = serviceWith({ account: null });
-
-    await expect(
-      service.schedule({ contentId: 'content-1', socialAccountId: 'acct-nope' }),
-    ).rejects.toThrow(/No active social account/);
-
-    expect(prisma.publication.create).not.toHaveBeenCalled();
-  });
-
-  it('still falls back to the brand account when none is named', async () => {
-    const { service, prisma } = serviceWith({ account: null });
-
-    await service.schedule({ contentId: 'content-1' });
-
-    expect(prisma.publication.create).toHaveBeenCalled();
-  });
-
-  it('uses the named account when it resolves', async () => {
-    const { service, prisma } = serviceWith({
-      account: { id: 'acct-1', platform: Platform.INSTAGRAM },
-    });
-
-    await service.schedule({ contentId: 'content-1', socialAccountId: 'acct-1' });
-
-    expect(prisma.publication.create).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ socialAccountId: 'acct-1' }),
-      }),
-    );
-  });
-
-  it('refuses to schedule content that has not completed generation', async () => {
-    const { service } = serviceWith({ status: ContentStatus.GENERATING });
-
-    await expect(service.schedule({ contentId: 'content-1' })).rejects.toThrow(
-      /must be completed or approved/,
-    );
   });
 });

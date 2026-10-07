@@ -1,0 +1,63 @@
+{
+  "fixture": "06-cobalt-bikes",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Myth-busting maintenance content is the top outlier; ride recaps do fine but sit near median.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "maintenance",
+        "format": "single_image",
+        "hook_type": "contrarian",
+        "cta_type": "comment",
+        "angle": "Argue that tyre pressure, not a new tyre, fixes most sluggish commutes, and how to find the right number for your weight",
+        "platforms": [
+          "INSTAGRAM",
+          "X"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "Your bike probably doesn't need new tyres. It needs air.\n\nMost sluggish commutes we see come down to pressure that dropped weeks ago. Check the range printed on the sidewall, start near the middle, and add a little if you're carrying a heavy bag.\n\nWhen did you last check yours? Be honest.",
+          "hashtags": [
+            "#bikemaintenance",
+            "#bikecommute",
+            "#cyclingtips",
+            "#tyrepressure",
+            "#cobaltbikes",
+            "#bikeshop",
+            "#commuterbike",
+            "#ridemore"
+          ]
+        },
+        {
+          "platform": "X",
+          "text": "Sluggish commute? Before buying tyres, check the pressure range on the sidewall and pump to the middle of it. Most fixes we see cost nothing. When did you last check?",
+          "hashtags": []
+        }
+      ],
+      "renderSpec": {
+        "headline": "Pump, don't replace",
+        "subtext": "Check the sidewall first",
+        "layoutId": "headline_bottom",
+        "backdropPrompt": "Close-up of a floor pump gauge next to a bicycle tyre in a clean workshop, warm light, no text"
+      }
+    }
+  ]
+}

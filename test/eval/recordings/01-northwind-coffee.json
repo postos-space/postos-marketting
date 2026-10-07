@@ -1,0 +1,58 @@
+{
+  "fixture": "01-northwind-coffee",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Temperature content beat the account median by 1.7x, and question hooks lead the market right now. Follow up with a practical brewing question post.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "brewing tips",
+        "format": "single_image",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "angle": "Ask followers which brew variable they tweak first when a cup tastes flat, then share the one we start with",
+        "platforms": [
+          "INSTAGRAM"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S2",
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "INSTAGRAM",
+          "text": "When a cup tastes flat, what do you change first?\n\nWe start with grind size before anything else. One click finer usually brings the sweetness back without touching the recipe.\n\nTell us your first move in the comments \u2014 we read every one.",
+          "hashtags": [
+            "#homebarista",
+            "#pourover",
+            "#specialtycoffee",
+            "#coffeebrewing",
+            "#brewguide",
+            "#northwindcoffee",
+            "#coffeetips",
+            "#manualbrew"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "Flat cup? Start here",
+        "subtext": "One click finer first",
+        "layoutId": "headline_top",
+        "backdropPrompt": "Overhead view of a hand burr grinder beside a glass pour-over set on a pale oak counter, soft window light, no text"
+      }
+    }
+  ]
+}

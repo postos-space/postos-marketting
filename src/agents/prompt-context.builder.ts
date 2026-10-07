@@ -29,7 +29,11 @@ export class PromptContextBuilder {
   }
 
   brandBlock(context: GenerationContext): string {
-    const { brand } = context;
+    return this.brandBlockFor(context.brand);
+  }
+
+  /** The brand block on its own, for prompts that are not built from a GenerationContext. */
+  brandBlockFor(brand: GenerationContext['brand']): string {
     const lines = [
       '## Brand',
       `Name: ${brand.name}`,
@@ -73,7 +77,10 @@ export class PromptContextBuilder {
    * this block is what makes the no-invention rule enforceable.
    */
   productBlock(context: GenerationContext): string {
-    const { product } = context;
+    return this.productBlockFor(context.product);
+  }
+
+  productBlockFor(product: GenerationContext['product']): string {
     if (!product) {
       return [
         '## Approved product facts',

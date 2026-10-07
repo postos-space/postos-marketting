@@ -1,0 +1,61 @@
+{
+  "id": "02-fern-and-fig",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Fern & Fig",
+    "industry": "Plant shop",
+    "description": "Neighbourhood plant shop with repotting workshops",
+    "voice": "friendly, encouraging",
+    "targetAudience": "new plant parents in apartments",
+    "bannedWords": [
+      "guaranteed",
+      "never dies"
+    ],
+    "bannedTopics": [],
+    "pillars": [
+      "plant care",
+      "workshops",
+      "shop life"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM",
+    "FACEBOOK"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "carousel",
+        "hook_type": "list",
+        "cta_type": "save",
+        "topic_pillar": "plant care"
+      },
+      "outlierScore": 3.9,
+      "brandFit": 0.9,
+      "sourceCaption": "Five signs your monstera wants a bigger pot. Number four surprises everyone. Save this for repotting season."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "topic_pillar": "plant care"
+      },
+      "outlierScore": 2.2,
+      "brandFit": 0.85,
+      "sourceCaption": "How to water a snake plant in winter: once a month, from the bottom, and only when the soil is bone dry."
+    }
+  ],
+  "focus": {
+    "excerpt": "Our Saturday repotting table, before and after",
+    "platforms": [
+      "INSTAGRAM",
+      "FACEBOOK"
+    ],
+    "engagementRate": 0.038,
+    "accountMedian": 0.044
+  }
+}

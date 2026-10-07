@@ -1,0 +1,67 @@
+{
+  "id": "03-ledgerly",
+  "kind": "BATCH",
+  "count": 3,
+  "brand": {
+    "name": "Ledgerly",
+    "industry": "Accounting software",
+    "description": "Bookkeeping automation for agencies with 5 to 50 people",
+    "voice": "clear, plain-spoken, no hype",
+    "targetAudience": "agency founders and finance leads",
+    "bannedWords": [
+      "revolutionary",
+      "game-changer",
+      "10x"
+    ],
+    "bannedTopics": [
+      "tax evasion"
+    ],
+    "pillars": [
+      "cash flow",
+      "month-end close",
+      "founder lessons"
+    ]
+  },
+  "platforms": [
+    "LINKEDIN",
+    "X"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "text",
+        "hook_type": "stat",
+        "cta_type": "comment",
+        "topic_pillar": "cash flow"
+      },
+      "outlierScore": 3.6,
+      "brandFit": 0.88,
+      "sourceCaption": "62% of agencies we surveyed had at least one client paying 60+ days late. Here is the dunning sequence that cut ours in half."
+    },
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "contrarian",
+        "cta_type": "comment",
+        "topic_pillar": "month-end close"
+      },
+      "outlierScore": 2.9,
+      "brandFit": 0.83,
+      "sourceCaption": "Closing the books in three days is not a flex if your categories are wrong. Accuracy first, speed second."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "text",
+        "hook_type": "story",
+        "cta_type": "share",
+        "topic_pillar": "founder lessons"
+      },
+      "outlierScore": 2.4,
+      "brandFit": 0.7,
+      "sourceCaption": "The year we almost ran out of payroll money taught me to read the cash report every Monday, not every quarter."
+    }
+  ]
+}

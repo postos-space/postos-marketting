@@ -1,0 +1,67 @@
+{
+  "fixture": "05-brightside-dental",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Announcements ran under median; practical parent tips are shared widely. Plan a shareable visit-prep post.",
+    "pillarMix": [],
+    "formatMix": [],
+    "briefs": [
+      {
+        "pillar": "visit prep",
+        "format": "single_image",
+        "hook_type": "list",
+        "cta_type": "share",
+        "angle": "Three things parents can say at home the night before a first dental visit to make it feel ordinary",
+        "platforms": [
+          "FACEBOOK",
+          "INSTAGRAM"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S2",
+          "S1"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "FACEBOOK",
+          "text": "First dental visit tomorrow? Three things to say tonight:\n\n1. \"The dentist counts your teeth \u2014 want to practise counting them now?\"\n2. \"You can hold your favourite toy the whole time.\"\n3. \"Afterwards, you get to pick the song in the car.\"\n\nKeeping it ordinary helps. Share this with a parent who has a first visit coming up.",
+          "hashtags": [
+            "#kidsdentalhealth",
+            "#parentingtips"
+          ]
+        },
+        {
+          "platform": "INSTAGRAM",
+          "text": "Three sentences that make a first dental visit feel ordinary:\n\n\"The dentist counts your teeth \u2014 shall we practise?\"\n\"Your favourite toy can come too.\"\n\"You pick the song on the way home.\"\n\nSend this to a parent with a first visit coming up.",
+          "hashtags": [
+            "#kidsdentist",
+            "#firstdentalvisit",
+            "#parentingtips",
+            "#familydentistry",
+            "#healthysmiles",
+            "#brightsidedental",
+            "#momlife",
+            "#toddlerlife"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "First visit, no fuss",
+        "subtext": "Three things to say tonight",
+        "layoutId": "headline_top",
+        "backdropPrompt": "A child's hand holding a small plush toy in a bright, friendly dental waiting room with soft colours, no text"
+      }
+    }
+  ]
+}

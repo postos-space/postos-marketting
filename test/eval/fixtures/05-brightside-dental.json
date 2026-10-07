@@ -1,0 +1,63 @@
+{
+  "id": "05-brightside-dental",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Brightside Dental",
+    "industry": "Family dentistry",
+    "description": "Family dental practice with weekend hours",
+    "voice": "reassuring, friendly, plain language",
+    "targetAudience": "parents of young children",
+    "bannedWords": [
+      "painless",
+      "guarantee"
+    ],
+    "bannedTopics": [
+      "competitor practices"
+    ],
+    "pillars": [
+      "kids' dental habits",
+      "visit prep",
+      "meet the team"
+    ]
+  },
+  "platforms": [
+    "FACEBOOK",
+    "INSTAGRAM"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "list",
+        "cta_type": "share",
+        "topic_pillar": "kids' dental habits"
+      },
+      "outlierScore": 3.1,
+      "brandFit": 0.9,
+      "sourceCaption": "Three snacks that are kinder to little teeth than you would think: cheese cubes, apple slices and plain yogurt."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "carousel",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "topic_pillar": "visit prep"
+      },
+      "outlierScore": 2.5,
+      "brandFit": 0.84,
+      "sourceCaption": "Is your kid nervous about the dentist? Tell us one thing that helped them feel brave."
+    }
+  ],
+  "focus": {
+    "excerpt": "Our weekend hours are back this autumn",
+    "platforms": [
+      "FACEBOOK",
+      "INSTAGRAM"
+    ],
+    "engagementRate": 0.021,
+    "accountMedian": 0.033
+  }
+}

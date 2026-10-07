@@ -1,7 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import {
-  MessageRole,
   Platform,
   PostStatus,
   SocialAccountStatus,
@@ -11,8 +9,6 @@ import {
 } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ContentValidatorService } from '../../social/platform-spec/content-validator.service.js';
-import { AppConfig, CONFIG_KEY } from '../../config/configuration.js';
-import type { FakePublishOutcome } from '../../publishing/publishing.types.js';
 import type { ValidationError } from '../../social/platform-spec/platform-spec.types.js';
 
 export interface DraftVariantInput {
@@ -27,7 +23,6 @@ export interface CreateDraftOptions {
   conversationId?: string;
   contentId?: string;
   variants: DraftVariantInput[];
-  fakeOutcome?: FakePublishOutcome;
 }
 
 export interface DraftResultVariant {
@@ -45,43 +40,25 @@ export interface CreateDraftResult {
   error?: string;
 }
 
-export interface CheckPublishEligibilityOptions {
-  brandId: string;
-  conversationId?: string;
-  postId: string;
-  requireConfirmation: boolean;
-}
-
-export interface CheckPublishEligibilityResult {
-  eligible: boolean;
-  error?: string;
-}
-
+/**
+ * Validated post drafts for the master agent's `create_post_draft` action.
+ *
+ * Drafts only: nothing in marketing-agent publishes or schedules a post.
+ * post-agent is the only system that publishes (docs/BUILD_PLAN.md §8, §11.4).
+ */
 @Injectable()
 export class DraftsService {
-  private readonly config: AppConfig;
-
   constructor(
     private readonly prisma: PrismaService,
     private readonly contentValidator: ContentValidatorService,
-    configService: ConfigService,
-  ) {
-    this.config = configService.getOrThrow<AppConfig>(CONFIG_KEY);
-  }
+  ) {}
 
   /**
    * Creates a post draft with platform-specific variants.
    * Deterministically validates content against platform constraints.
    */
   async createDraft(options: CreateDraftOptions): Promise<CreateDraftResult> {
-    const {
-      brandId,
-      createdById,
-      conversationId,
-      contentId,
-      variants,
-      fakeOutcome,
-    } = options;
+    const { brandId, createdById, conversationId, contentId, variants } = options;
 
     const resolvedAccounts: Array<{ id: string; accountName: string }> = [];
 
@@ -94,6 +71,8 @@ export class DraftsService {
           isActive: true,
           status: SocialAccountStatus.ACTIVE,
         },
+        // Never load the stored platform tokens: drafting needs none of them.
+        select: { id: true, accountName: true, handle: true },
       });
 
       if (accounts.length === 0) {
@@ -181,24 +160,21 @@ export class DraftsService {
         const acc = resolvedAccounts[i];
         const val = validationResults[i];
 
-        const contentObj: Record<string, unknown> = { text: v.text };
-        if (this.config.nodeEnv === 'development' && fakeOutcome) {
-          contentObj._fake = { outcome: fakeOutcome };
-        }
-
         await tx.postVariant.create({
           data: {
             postId: post.id,
             socialAccountId: acc.id,
             platform: v.platform,
-            content: contentObj as Prisma.InputJsonValue,
+            content: { text: v.text },
             status: VariantStatus.DRAFT,
             validationStatus:
               val.status === 'PASSED'
                 ? ValidationStatus.PASSED
                 : ValidationStatus.FAILED,
             validationErrors:
-              val.errors.length > 0 ? (val.errors as any) : undefined,
+              val.errors.length > 0
+                ? (val.errors as unknown as Prisma.InputJsonValue)
+                : undefined,
           },
         });
 
@@ -217,104 +193,5 @@ export class DraftsService {
         variants: resultVariants,
       };
     });
-  }
-
-  /**
-   * Evaluates whether a post draft is eligible for immediate publication.
-   */
-  async checkPublishEligibility(
-    options: CheckPublishEligibilityOptions,
-  ): Promise<CheckPublishEligibilityResult> {
-    const { brandId, conversationId, postId, requireConfirmation } = options;
-
-    const post = await this.prisma.post.findUnique({
-      where: { id: postId },
-      include: {
-        variants: true,
-      },
-    });
-
-    if (!post || post.brandId !== brandId) {
-      return {
-        eligible: false,
-        error: `Post ${postId} does not exist for this brand.`,
-      };
-    }
-
-    if (conversationId && post.conversationId !== conversationId) {
-      return {
-        eligible: false,
-        error: `Post ${postId} does not belong to this conversation.`,
-      };
-    }
-
-    if (
-      post.status !== PostStatus.DRAFT &&
-      post.status !== PostStatus.AWAITING_APPROVAL
-    ) {
-      return {
-        eligible: false,
-        error: `Post ${postId} is in status ${post.status} and cannot be published.`,
-      };
-    }
-
-    const allPassed = post.variants.every(
-      (v) => v.validationStatus === ValidationStatus.PASSED,
-    );
-    if (!allPassed) {
-      return {
-        eligible: false,
-        error:
-          'One or more variants have validation errors and cannot be published.',
-      };
-    }
-
-    if (requireConfirmation && conversationId) {
-      const messages = await this.prisma.message.findMany({
-        where: { conversationId },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      });
-
-      const userMessages = messages.filter((m) => m.role === MessageRole.USER);
-      if (userMessages.length === 0) {
-        return {
-          eligible: false,
-          error:
-            'Confirmation required: Please confirm you want to publish this post.',
-        };
-      }
-
-      const latestUserContent = userMessages[0].content as any;
-      const latestText = (
-        typeof latestUserContent === 'string'
-          ? latestUserContent
-          : latestUserContent?.text || JSON.stringify(latestUserContent)
-      ).toLowerCase();
-
-      const confirmationWords = [
-        'yes',
-        'confirm',
-        'publish',
-        'approve',
-        'go ahead',
-        'post it',
-        'send it',
-        'do it',
-      ];
-      const hasConfirmed = confirmationWords.some((w) => latestText.includes(w));
-
-      if (!hasConfirmed) {
-        return {
-          eligible: false,
-          error:
-            'Confirmation required: User has not explicitly confirmed publication.',
-        };
-      }
-    }
-
-    return {
-      eligible: true,
-    };
   }
 }

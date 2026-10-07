@@ -1,0 +1,53 @@
+{
+  "id": "07-hearth-bakery",
+  "kind": "BATCH",
+  "count": 2,
+  "brand": {
+    "name": "Hearth Bakery",
+    "industry": "Bakery",
+    "description": "Sourdough bakery with a Saturday market stall",
+    "voice": "homely, sensory, unhurried",
+    "targetAudience": "local food lovers",
+    "bannedWords": [
+      "artisanal",
+      "best bread"
+    ],
+    "bannedTopics": [
+      "diets"
+    ],
+    "pillars": [
+      "baking process",
+      "seasonal bakes",
+      "market days"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "story",
+        "cta_type": "comment",
+        "topic_pillar": "baking process"
+      },
+      "outlierScore": 3.5,
+      "brandFit": 0.9,
+      "sourceCaption": "Our starter turns twelve this week. It has survived two moves, one power cut and a very curious cat."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "carousel",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "topic_pillar": "seasonal bakes"
+      },
+      "outlierScore": 2.8,
+      "brandFit": 0.82,
+      "sourceCaption": "How to fold pumpkin puree into an enriched dough without making it gummy: chill it first and add it in thirds."
+    }
+  ]
+}

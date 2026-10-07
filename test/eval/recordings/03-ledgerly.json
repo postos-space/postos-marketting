@@ -1,0 +1,144 @@
+{
+  "fixture": "03-ledgerly",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-05T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER/AI_API_KEY set to replace it with real output."
+  },
+  "strategist": {
+    "rationale": "Stats and contrarian takes drive discussion with finance audiences; spread the plan across all three pillars.",
+    "pillarMix": [
+      {
+        "pillar": "cash flow",
+        "share": 0.34
+      },
+      {
+        "pillar": "month-end close",
+        "share": 0.33
+      },
+      {
+        "pillar": "founder lessons",
+        "share": 0.33
+      }
+    ],
+    "formatMix": [
+      {
+        "format": "text",
+        "count": 2
+      },
+      {
+        "format": "single_image",
+        "count": 1
+      }
+    ],
+    "briefs": [
+      {
+        "pillar": "cash flow",
+        "format": "text",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "angle": "Ask founders which single number they check every Monday to see trouble coming before it hits payroll",
+        "platforms": [
+          "LINKEDIN",
+          "X"
+        ],
+        "suggestedLocalTime": "2026-10-07T08:30",
+        "basedOnSignals": [
+          "S1"
+        ],
+        "basedOnDrivers": []
+      },
+      {
+        "pillar": "month-end close",
+        "format": "single_image",
+        "hook_type": "list",
+        "cta_type": "save",
+        "angle": "A four-item pre-close checklist that catches miscategorised expenses before the books are locked",
+        "platforms": [
+          "LINKEDIN"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S2"
+        ],
+        "basedOnDrivers": []
+      },
+      {
+        "pillar": "founder lessons",
+        "format": "text",
+        "hook_type": "story",
+        "cta_type": "comment",
+        "angle": "What changed when an agency owner started reviewing unbilled hours every Friday instead of at month end",
+        "platforms": [
+          "LINKEDIN",
+          "X"
+        ],
+        "suggestedLocalTime": null,
+        "basedOnSignals": [
+          "S3"
+        ],
+        "basedOnDrivers": []
+      }
+    ]
+  },
+  "writer": [
+    {
+      "variants": [
+        {
+          "platform": "LINKEDIN",
+          "text": "If you could only look at one number every Monday, which would it be?\n\nFor most agency founders we talk to, it is not revenue. It is days sales outstanding \u2014 how long clients take to pay. When it creeps up two weeks in a row, payroll pressure follows a month later.\n\nWhat is the number you refuse to skip?",
+          "hashtags": [
+            "#agencylife",
+            "#cashflow",
+            "#founders"
+          ]
+        },
+        {
+          "platform": "X",
+          "text": "One number to check every Monday: how long clients take to pay you. Two weeks of it creeping up is your early warning. What's yours?",
+          "hashtags": []
+        }
+      ],
+      "renderSpec": null
+    },
+    {
+      "variants": [
+        {
+          "platform": "LINKEDIN",
+          "text": "Before you lock the books, run these four checks:\n\n1. Any expense over the usual amount for its category\n2. Software subscriptions charged to the wrong client\n3. Contractor invoices without a project code\n4. Refunds booked as revenue\n\nTen minutes here saves a week of restatements later. Save this for your next close.",
+          "hashtags": [
+            "#monthendclose",
+            "#bookkeeping",
+            "#agencyfinance"
+          ]
+        }
+      ],
+      "renderSpec": {
+        "headline": "4 checks before you close",
+        "subtext": "Ten minutes now, no restatements later",
+        "layoutId": "headline_top",
+        "backdropPrompt": "Tidy desk with a printed checklist, a pen and a laptop showing a blurred spreadsheet, cool morning light, no text"
+      }
+    },
+    {
+      "variants": [
+        {
+          "platform": "LINKEDIN",
+          "text": "An agency owner told us the most useful habit she picked up last year took fifteen minutes on Fridays.\n\nShe started reviewing unbilled hours weekly instead of waiting for month end. Small gaps stopped turning into awkward invoices, and two clients got billed before scope crept further.\n\nHave you moved a finance habit from monthly to weekly?",
+          "hashtags": [
+            "#founderlessons",
+            "#agencyowners",
+            "#billing"
+          ]
+        },
+        {
+          "platform": "X",
+          "text": "Moving the unbilled-hours review from month end to Fridays: fifteen minutes a week, far fewer awkward invoices. Anyone else made a habit weekly?",
+          "hashtags": []
+        }
+      ],
+      "renderSpec": null
+    }
+  ]
+}

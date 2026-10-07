@@ -1,0 +1,61 @@
+{
+  "id": "09-pebble-books",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Pebble Books",
+    "industry": "Children's bookstore",
+    "description": "Independent children's bookstore with Sunday story time",
+    "voice": "playful, warm, curious",
+    "targetAudience": "parents and grandparents of kids under 10",
+    "bannedWords": [
+      "screen time is evil"
+    ],
+    "bannedTopics": [
+      "politics"
+    ],
+    "pillars": [
+      "book picks",
+      "story time",
+      "reading at home"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM",
+    "FACEBOOK"
+  ],
+  "signals": [
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "question",
+        "cta_type": "comment",
+        "topic_pillar": "book picks"
+      },
+      "outlierScore": 3.0,
+      "brandFit": 0.88,
+      "sourceCaption": "Which picture book could your child recite word for word? Ours is the one about the very hungry caterpillar."
+    },
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "carousel",
+        "hook_type": "list",
+        "cta_type": "save",
+        "topic_pillar": "reading at home"
+      },
+      "outlierScore": 2.7,
+      "brandFit": 0.86,
+      "sourceCaption": "Five ways to keep bedtime reading going when your kid says they are too old for it."
+    }
+  ],
+  "focus": {
+    "excerpt": "Sunday story time had a record crowd",
+    "platforms": [
+      "INSTAGRAM"
+    ],
+    "engagementRate": 0.055,
+    "accountMedian": 0.045
+  }
+}

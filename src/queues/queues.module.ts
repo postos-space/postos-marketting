@@ -4,12 +4,11 @@ import { SQSClient } from '@aws-sdk/client-sqs';
 import { AnalyticsModule } from '../analytics/analytics.module.js';
 import { AgentsModule } from '../agents/agents.module.js';
 import { AppConfig, CONFIG_KEY } from '../config/configuration.js';
-import { PublishingModule } from '../publishing/publishing.module.js';
+import { MarketingLoopModule } from '../marketing-loop/marketing-loop.module.js';
 import { GenerationJobService } from './generation-job.service.js';
 import { JobDispatcher } from './job-dispatcher.js';
 import { AnalyticsProcessor } from './processors/analytics.processor.js';
 import { ContentGenerationProcessor } from './processors/content-generation.processor.js';
-import { PublishingProcessor } from './processors/publishing.processor.js';
 import {
   InlineQueuePublisher,
   QUEUE_PUBLISHER,
@@ -27,12 +26,11 @@ import {
  * rather than decorated workers: nothing here assumes a long-lived process.
  */
 @Module({
-  imports: [AgentsModule, AnalyticsModule, PublishingModule],
+  imports: [AgentsModule, AnalyticsModule, MarketingLoopModule],
   providers: [
     GenerationJobService,
     ContentGenerationProcessor,
     AnalyticsProcessor,
-    PublishingProcessor,
     JobDispatcher,
     {
       provide: QUEUE_PUBLISHER,

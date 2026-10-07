@@ -1,0 +1,60 @@
+{
+  "id": "10-atlas-gear",
+  "kind": "NEXT_POST",
+  "count": 1,
+  "brand": {
+    "name": "Atlas Travel Gear",
+    "industry": "Travel accessories",
+    "description": "Carry-on bags and packing cubes designed for one-bag travel",
+    "voice": "confident, efficient, wry",
+    "targetAudience": "frequent business travellers",
+    "bannedWords": [
+      "indestructible",
+      "lifetime"
+    ],
+    "bannedTopics": [],
+    "pillars": [
+      "packing systems",
+      "travel days",
+      "product design"
+    ]
+  },
+  "platforms": [
+    "INSTAGRAM",
+    "LINKEDIN"
+  ],
+  "signals": [
+    {
+      "source": "COMPETITOR",
+      "labels": {
+        "format": "reel",
+        "hook_type": "how_to",
+        "cta_type": "save",
+        "topic_pillar": "packing systems"
+      },
+      "outlierScore": 4.6,
+      "brandFit": 0.84,
+      "sourceCaption": "Roll, do not fold: how we fit seven days of clothes in a 30 litre bag. Watch till the end for the shoe trick."
+    },
+    {
+      "source": "HASHTAG",
+      "labels": {
+        "format": "single_image",
+        "hook_type": "stat",
+        "cta_type": "comment",
+        "topic_pillar": "travel days"
+      },
+      "outlierScore": 2.3,
+      "brandFit": 0.78,
+      "sourceCaption": "The average checked bag wait at major airports is twenty eight minutes. That is a whole podcast episode."
+    }
+  ],
+  "focus": {
+    "excerpt": "What fits in our 30L carry-on for a 5-day trip",
+    "platforms": [
+      "INSTAGRAM"
+    ],
+    "engagementRate": 0.064,
+    "accountMedian": 0.05
+  }
+}
