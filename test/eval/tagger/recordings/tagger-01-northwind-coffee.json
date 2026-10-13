@@ -1,0 +1,20 @@
+{
+  "fixture": "tagger-01-northwind-coffee",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-07T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER=anthropic and AI_API_KEY set to replace it with AI_TAGGING_MODEL output."
+  },
+  "output": {
+    "items": [
+      { "id": "P1", "format": "reel", "hook_type": "question", "cta_type": "comment", "topic_pillar": "brewing tips", "relevance": 0.95 },
+      { "id": "P2", "format": "carousel", "hook_type": "stat", "cta_type": "save", "topic_pillar": "origin stories", "relevance": 0.9 },
+      { "id": "P3", "format": "single_image", "hook_type": "contrarian", "cta_type": "share", "topic_pillar": "behind the roastery", "relevance": 0.85 },
+      { "id": "P4", "format": "text", "hook_type": "how_to", "cta_type": "link", "topic_pillar": "brewing tips", "relevance": 0.9 },
+      { "id": "P5", "format": "single_image", "hook_type": "offer", "cta_type": "dm", "topic_pillar": "other", "relevance": 0.05 },
+      { "id": "P6", "format": "reel", "hook_type": "story", "cta_type": "none", "topic_pillar": "other", "relevance": 0.1 },
+      { "id": "P7", "format": "carousel", "hook_type": "list", "cta_type": "none", "topic_pillar": "origin stories", "relevance": 0.8 }
+    ]
+  }
+}

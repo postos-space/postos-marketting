@@ -23,6 +23,8 @@ export interface DraftView {
    * the draft's `scheduleAt`, or the slot post-agent picked for `proposeSchedule`.
    */
   scheduledAt: string | null;
+  /** What the marketing agent's gate reported on the wire: passed | skipped (null: not a service draft). */
+  brandCheck: string | null;
   variants: Array<{ platform: string; mediaIds: string[] }>;
 }
 
@@ -63,6 +65,7 @@ export async function startFakeDriver(clock: Clock): Promise<PostAgentDriver> {
         idempotencyKey: post.idempotencyKey,
         externalRef: post.externalRef,
         scheduledAt: post.scheduledAt?.toISOString() ?? null,
+        brandCheck: post.brandCheck,
         variants: post.variants.map((variant) => ({ platform: variant.platform, mediaIds: variant.mediaIds })),
       })),
     mediaStatus: async (mediaId) => fake.media.get(mediaId)?.status ?? null,

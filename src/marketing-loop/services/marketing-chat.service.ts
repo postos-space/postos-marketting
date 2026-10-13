@@ -18,7 +18,8 @@ export type MarketingMessageKind =
   | 'delivery_report'
   | 'handoff_failed'
   | 'deferred'
-  | 'planning_failed';
+  | 'planning_failed'
+  | 'competitor_suggestions';
 
 @Injectable()
 export class MarketingChatService {

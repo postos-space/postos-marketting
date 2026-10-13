@@ -11,10 +11,18 @@ import {
 } from '../../agents/agent.schemas.js';
 import { ProviderResponseError } from '../../common/errors/app.errors.js';
 import {
+  BRAND_CHECK_SCHEMA_NAME,
   STRATEGIST_SCHEMA_NAME,
+  TAGGER_SCHEMA_NAME,
   WRITER_SCHEMA_NAME,
 } from '../../marketing-loop/marketing.schemas.js';
-import { mockStrategistFixture, mockWriterFixture } from './mock-marketing.fixtures.js';
+import {
+  mockBrandCheckFixture,
+  mockStrategistFixture,
+  mockTaggerFixture,
+  mockWriterFixture,
+} from './mock-marketing.fixtures.js';
+import { POST_DESIGN_SCHEMA_NAME } from '../../post-image/post-image.schemas.js';
 import {
   AIProvider,
   GenerateObjectInput,
@@ -82,6 +90,9 @@ export class MockAIProvider implements AIProvider {
     const topic = this.topicFrom(prompt);
 
     switch (schemaName) {
+      case POST_DESIGN_SCHEMA_NAME:
+        return mockPostDesignFixture(prompt);
+
       case STRATEGY_SCHEMA_NAME:
         return {
           angle: `Lead with the single most concrete benefit of ${topic}.`,
@@ -224,6 +235,12 @@ export class MockAIProvider implements AIProvider {
       case WRITER_SCHEMA_NAME:
         return mockWriterFixture(prompt);
 
+      case TAGGER_SCHEMA_NAME:
+        return mockTaggerFixture(prompt);
+
+      case BRAND_CHECK_SCHEMA_NAME:
+        return mockBrandCheckFixture(prompt);
+
       default:
         throw new ProviderResponseError(
           this.name,
@@ -231,4 +248,25 @@ export class MockAIProvider implements AIProvider {
         );
     }
   }
+}
+
+/** A design that uses whatever screenshots the prompt lists, so local demos render a real mockup. */
+function mockPostDesignFixture(prompt: string): unknown {
+  const shots = [...prompt.matchAll(/^S(\d+): (desktop|mobile),/gm)].map((match) => ({
+    index: Number(match[1]),
+    kind: match[2],
+  }));
+  const desktop = shots.find((shot) => shot.kind === 'desktop');
+  const mobile = shots.find((shot) => shot.kind === 'mobile');
+  const layout = desktop && mobile ? 'browser_and_phone' : desktop ? 'browser_hero' : mobile ? 'phone_hero' : 'statement';
+  return {
+    layout,
+    screenshots: [desktop, mobile].filter(Boolean).map((shot) => shot!.index),
+    eyebrow: 'JUST SHIPPED',
+    headline: 'Built fast. Built to last.',
+    subtext: 'A look at our latest launch',
+    cta: 'Link in bio',
+    palette: { background: '#111111', backgroundEnd: '#2B2B33', text: '#FFFFFF', accent: '#FF4D2E' },
+    rationale: 'Mock design: a device mockup with a short benefit headline, the format launch posts commonly use.',
+  };
 }

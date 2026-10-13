@@ -9,6 +9,7 @@ import {
 } from './agents/performance-analyst.service.js';
 import { TrendScoutService, type ScoutResult } from './agents/trend-scout.service.js';
 import { STAGE_TIMEOUT_MS, STORED_SIGNAL_MAX_AGE_MS } from './marketing.constants.js';
+import type { UnscoredAccount } from './ranking.pure.js';
 import { AgentRunRecorder } from './services/agent-run.recorder.js';
 import type { MarketingBrand } from './services/marketing-brand.service.js';
 import { SignalStore, type SignalView } from './services/signal-store.service.js';
@@ -23,6 +24,8 @@ export interface Stage1Run {
   decision: Stage1Decision<SignalView, DriverView>;
   scout: ScoutResult;
   analyst: AnalystResult;
+  /** Competitor accounts the Scout could not score, per media family (chat's "Accounts:" note). */
+  unscored: UnscoredAccount[];
 }
 
 class StageFailed extends Error {}
@@ -46,15 +49,16 @@ export class Stage1Runner {
           brandId: brand.id,
           agentType: 'marketing.scout',
           conversationId: options.conversationId,
-          model: 'jev',
           input: {
             competitors: brand.competitorHandles.length,
             seedHashtags: brand.seedHashtags.length,
+            hashtagSearchEnabled: brand.hashtagSearchEnabled,
           },
         },
-        async () => {
+        // The tagger names the model it ran (AI_TAGGING_MODEL) and adds its tokens.
+        async (run) => {
           const result = await withTimeout(
-            (signal) => this.scout.run(brand, { signal }),
+            (signal) => this.scout.run(brand, { signal, run }),
             STAGE_TIMEOUT_MS,
             'Trend Scout',
           );
@@ -74,12 +78,11 @@ export class Stage1Runner {
           brandId: brand.id,
           agentType: 'marketing.analyst',
           conversationId: options.conversationId,
-          model: 'jev',
           input: { focusPostId: options.focusPostId ?? null },
         },
-        async () => {
+        async (run) => {
           const result = await withTimeout(
-            (signal) => this.analyst.run(brand, { focusPostId: options.focusPostId, signal }),
+            (signal) => this.analyst.run(brand, { focusPostId: options.focusPostId, signal, run }),
             STAGE_TIMEOUT_MS,
             'Performance Analyst',
           );
@@ -108,7 +111,8 @@ export class Stage1Runner {
         : await this.signals.latestSelected(brand.id, STORED_SIGNAL_MAX_AGE_MS);
 
     const decision = decideStage1(scout, analyst, stored);
-    if (decision.action !== 'proceed') return { decision, scout, analyst };
+    const unscored = scout.status === 'ok' ? (scout.unscored ?? []) : [];
+    if (decision.action !== 'proceed') return { decision, scout, analyst, unscored };
 
     // Own data wins on conflicts: a competitor driver for a value the brand
     // already has its own evidence on is left out.
@@ -120,6 +124,7 @@ export class Stage1Runner {
       decision: { ...decision, drivers: [...decision.drivers, ...fromSignals] },
       scout,
       analyst,
+      unscored,
     };
   }
 }

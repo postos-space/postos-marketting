@@ -26,39 +26,79 @@ export interface AnthropicProviderOptions {
 }
 
 /**
+ * Models that answer `output_config.effort` with a 400: Haiku (3.x and 4.5),
+ * Sonnet 4 / 4.5, and Opus 4 / 4.1. Effort arrived with Opus 4.5.
+ */
+const NO_EFFORT_MODEL = /^claude-(3-|haiku-|sonnet-4-(5|2025)|opus-4-(1|2025))/;
+
+export function acceptsEffort(model: string): boolean {
+  return !NO_EFFORT_MODEL.test(model);
+}
+
+/** The prompt, after any images it refers to. */
+function userContent(input: GenerateTextInput): string | Anthropic.ContentBlockParam[] {
+  if (!input.images?.length) return input.prompt;
+  return [
+    ...input.images.map(
+      (image): Anthropic.ImageBlockParam => ({
+        type: 'image',
+        source: { type: 'base64', media_type: image.mediaType, data: image.data.toString('base64') },
+      }),
+    ),
+    { type: 'text', text: input.prompt },
+  ];
+}
+
+/** The slice of the SDK client this provider calls; injectable so tests stay offline. */
+export type AnthropicMessagesClient = Pick<Anthropic, 'messages'>;
+
+/**
  * Anthropic-backed text generation. Vendor specifics stop here.
  *
  * Structured output uses `messages.parse()` with a Zod schema, which is the
  * supported way to get schema-valid JSON — no prompt-level "reply with JSON"
  * pleading and no prefill (rejected on current models).
+ *
+ * A call may name its own model (`input.model`, e.g. AI_TAGGING_MODEL); the
+ * effort knob is only sent to models that accept it.
  */
 @Injectable()
 export class AnthropicProvider implements AIProvider {
   readonly name = 'anthropic';
   private readonly logger = new Logger(AnthropicProvider.name);
-  private readonly client: Anthropic;
+  private readonly client: AnthropicMessagesClient;
 
-  constructor(private readonly options: AnthropicProviderOptions) {
-    this.client = new Anthropic({
-      apiKey: options.apiKey,
-      timeout: options.timeoutMs,
-      maxRetries: options.maxRetries,
-    });
+  constructor(
+    private readonly options: AnthropicProviderOptions,
+    client?: AnthropicMessagesClient,
+  ) {
+    this.client =
+      client ??
+      new Anthropic({
+        apiKey: options.apiKey,
+        timeout: options.timeoutMs,
+        maxRetries: options.maxRetries,
+      });
   }
 
   get model(): string {
     return this.options.model;
   }
 
+  private effortFor(model: string, input: GenerateTextInput): { effort?: GenerateTextInput['effort'] } {
+    return acceptsEffort(model) ? { effort: input.effort ?? this.options.effort } : {};
+  }
+
   async generateText(input: GenerateTextInput): Promise<GenerateTextResult> {
     const startedAt = Date.now();
     try {
+      const model = input.model ?? this.options.model;
       const response = await this.client.messages.create({
-        model: this.options.model,
+        model,
         max_tokens: input.maxTokens ?? this.options.maxTokens,
-        output_config: { effort: input.effort ?? this.options.effort },
+        output_config: this.effortFor(model, input),
         ...(input.system ? { system: input.system } : {}),
-        messages: [{ role: 'user', content: input.prompt }],
+        messages: [{ role: 'user', content: userContent(input) }],
       });
 
       this.assertUsableStop(response.stop_reason, response.stop_details);
@@ -90,15 +130,16 @@ export class AnthropicProvider implements AIProvider {
   ): Promise<GenerateObjectResult<T>> {
     const startedAt = Date.now();
     try {
+      const model = input.model ?? this.options.model;
       const response = await this.client.messages.parse({
-        model: this.options.model,
+        model,
         max_tokens: input.maxTokens ?? this.options.maxTokens,
         output_config: {
-          effort: input.effort ?? this.options.effort,
+          ...this.effortFor(model, input),
           format: zodOutputFormat(input.schema as never),
         },
         ...(input.system ? { system: input.system } : {}),
-        messages: [{ role: 'user', content: input.prompt }],
+        messages: [{ role: 'user', content: userContent(input) }],
       });
 
       this.assertUsableStop(response.stop_reason, response.stop_details);

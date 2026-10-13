@@ -282,10 +282,10 @@ export class WriteJob {
           conversationId: gated.conversationId,
           input: { briefId: gated.id, revisionsUsed: gated.revisionsUsed },
         },
-        () => this.gate.check({ brand, brief: gated, spec, draft, mediaId, accounts }),
+        (run) => this.gate.check({ brand, brief: gated, spec, draft, mediaId, accounts, run }),
         (result) => ({
           action: result.decision.action,
-          jev: result.jev === 'skipped' ? 'skipped' : result.jev.verdict,
+          brandCheck: result.brandCheck === 'skipped' ? 'skipped' : result.brandCheck.verdict,
           originality: result.originality.status,
           maxSimilarity: Number(result.originality.maxSimilarity.toFixed(3)),
           valid: result.validation.valid,
@@ -307,7 +307,7 @@ export class WriteJob {
     switch (outcome.decision.action) {
       case 'PASS':
         await this.briefs.gatePassed(brief, {
-          jevCheck: outcome.decision.jevCheck,
+          brandCheck: outcome.decision.brandCheck,
           originality: outcome.decision.originality,
         });
         return this.reload(brief);

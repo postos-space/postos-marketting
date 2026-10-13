@@ -106,7 +106,7 @@ message (plus the `details`), and for transient errors also says
   "variants": [{ "platform": "INSTAGRAM", "socialAccountId": "<optional, UUID>", "text": "caption\n\n#tags", "mediaIds": ["<media id>"] }],
   "scheduleAt": "2026-10-07T18:30",
   "proposeSchedule": true,
-  "jevCheck": "passed | skipped",
+  "brandCheck": "passed | skipped",
   "originality": "checked | unchecked"
 }
 ```
@@ -114,6 +114,10 @@ message (plus the `details`), and for transient errors also says
 - 1–20 variants, at most 10 media ids each. `socialAccountId` must be an ACTIVE
   account of the client on that platform; without it post-agent takes the
   client's only ACTIVE account there (`ACCOUNT_AMBIGUOUS` when there are several).
+- `brandCheck` (`passed | skipped`) is the marketing agent's brand check (its
+  gate, on `AI_TAGGING_MODEL`); `skipped` means it did not run. Renamed from
+  `jevCheck` in Scout v2, in both repos at once: same column and values in
+  post-agent (`@map("jevCheck")`), and the old name is now an unknown field (400).
 - `scheduleAt` is the client's local wall-clock time, `YYYY-MM-DDTHH:mm` without
   an offset, read in the client's timezone, 1 minute to 365 days ahead.
 - `proposeSchedule` (optional boolean, default `false`; `null` counts as false;
@@ -157,7 +161,7 @@ message (plus the `details`), and for transient errors also says
 ```json
 {
   "postId": "…", "status": "AWAITING_APPROVAL", "externalRef": "…", "source": "MARKETING_AGENT",
-  "jevCheck": "passed", "originality": "checked", "createdAt": "2026-10-05T09:00:00.000Z",
+  "brandCheck": "passed", "originality": "checked", "createdAt": "2026-10-05T09:00:00.000Z",
   "variants": [{ "variantId": "…", "platform": "INSTAGRAM", "socialAccountId": "…", "accountName": "Brand IG",
                  "status": "DRAFT", "validationStatus": "PASSED", "mediaIds": ["…"] }],
   "proposedSchedule": { "localDateTime": "2026-10-07T18:30", "timezone": "Asia/Kolkata", "utc": "2026-10-07T13:00:00.000Z" },

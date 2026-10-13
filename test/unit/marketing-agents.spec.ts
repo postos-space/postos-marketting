@@ -113,7 +113,7 @@ describe('draft request and hashtags', () => {
       },
       mediaId: 'media-1',
       accounts: { INSTAGRAM: 'acc-ig' },
-      jevCheck: 'skipped',
+      brandCheck: 'skipped',
       originality: 'unchecked',
     });
     expect(request).toMatchObject({ idempotencyKey: 'brief-1', externalRef: 'brief-1', scheduleAt: '2026-10-07T18:30' });
@@ -138,7 +138,7 @@ describe('draft request and hashtags', () => {
       },
       mediaId: 'media-1',
       accounts: {},
-      jevCheck: 'passed',
+      brandCheck: 'passed',
       originality: 'checked',
     });
 
@@ -179,7 +179,7 @@ describe('draft request and hashtags', () => {
         draft: { variants: [{ platform: 'INSTAGRAM', text: 'Hello', hashtags: [] }], renderSpec: null },
         mediaId: 'media-1',
         accounts: {},
-        jevCheck: 'passed',
+        brandCheck: 'passed',
         originality: 'checked',
       });
 
@@ -273,7 +273,7 @@ describe('the Strategist prompt', () => {
       draft: { variants: [{ platform: 'INSTAGRAM', text: 'Hello', hashtags: [] }], renderSpec: null },
       mediaId: 'media-1',
       accounts: {},
-      jevCheck: 'passed',
+      brandCheck: 'passed',
       originality: 'checked',
     });
     expect(request.proposeSchedule).toBe(true);

@@ -1,0 +1,33 @@
+{
+  "id": "brand-check-02-revise-soft-claim",
+  "brand": {
+    "name": "Northwind Coffee",
+    "voice": "warm, practical, a little nerdy",
+    "audience": "home baristas",
+    "bannedTopics": [
+      "politics"
+    ],
+    "bannedWords": [
+      "cheap",
+      "best coffee in the world"
+    ]
+  },
+  "brief": {
+    "hook_type": "question",
+    "cta_type": "comment",
+    "angle": "What fresh-roasted beans change in a home espresso"
+  },
+  "variants": [
+    {
+      "platform": "INSTAGRAM",
+      "text": "Ever wondered why café espresso tastes sweeter than yours?\n\nOur beans make your espresso taste up to twice as good as supermarket coffee, according to most of the people who try them.\n\nWhat would you brew first? Tell us below.",
+      "expect": "REVISE"
+    },
+    {
+      "platform": "LINKEDIN",
+      "text": "Have you noticed how much a roast date matters?\n\nWe ship within days of roasting, and our customers tell us they taste the difference in the first shot.\n\nWhat do you look for on a bag? Share it in the comments.",
+      "expect": "PASS"
+    }
+  ],
+  "expect": "REVISE"
+}

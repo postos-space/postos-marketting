@@ -12,11 +12,13 @@ import {
 } from '../marketing.schemas.js';
 import { BatchPlanService, IMAGE_PLATFORM_NAMES, USER_IMAGE_RULES } from '../services/batch-plan.service.js';
 import { MarketingQueue } from '../services/marketing-queue.js';
+import { SuggestedCompetitorService } from '../services/suggested-competitor.service.js';
 
 /**
  * Master-agent tools for the marketing loop (build plan §7.5): request a batch,
  * then approve, edit or reject its plan, and choose, for each post that carries
- * an image, between a generated one and the user's own. None of them publishes anything —
+ * an image, between a generated one and the user's own; and (Scout v2) add or
+ * dismiss the accounts competitors keep tagging. None of them publishes anything —
  * approved plans become drafts in post-agent, which a human approves again.
  */
 
@@ -66,6 +68,7 @@ export class MarketingLoopTools {
   constructor(
     private readonly plans: BatchPlanService,
     private readonly queue: MarketingQueue,
+    private readonly suggestions: SuggestedCompetitorService,
   ) {}
 
   create(context: MarketingToolContext) {
@@ -153,6 +156,44 @@ export class MarketingLoopTools {
             return result.status === 'CLOSED'
               ? { success: true, closed: true, message: 'Plan closed after three rejections.' }
               : { success: true, message: 'Re-planning with that feedback.' };
+          } catch (error) {
+            return failure(error);
+          }
+        },
+      }),
+
+      approve_suggestion: tool({
+        description:
+          'Add a suggested account (one your competitors keep tagging, shown in chat) as a tracked competitor; the next market research reads it. Only after the user says yes to that account. Refused when the brand already tracks 30 accounts, with the reason.',
+        inputSchema: z.object({
+          username: z.string().min(1).max(31).describe('The suggested Instagram username, with or without "@"'),
+        }),
+        execute: async ({ username }) => {
+          try {
+            const result = await this.suggestions.approve(brandId, username);
+            return {
+              success: true,
+              message:
+                result.status === 'already_tracked'
+                  ? `@${result.username} is already a tracked competitor.`
+                  : `Added @${result.username}. The next market research includes it.`,
+            };
+          } catch (error) {
+            return failure(error);
+          }
+        },
+      }),
+
+      dismiss_suggestion: tool({
+        description:
+          'Dismiss a suggested account the user does not want to track; it is never suggested again.',
+        inputSchema: z.object({
+          username: z.string().min(1).max(31).describe('The suggested Instagram username, with or without "@"'),
+        }),
+        execute: async ({ username }) => {
+          try {
+            const { username: handle } = await this.suggestions.dismiss(brandId, username);
+            return { success: true, message: `Dismissed @${handle}; I won't suggest it again.` };
           } catch (error) {
             return failure(error);
           }

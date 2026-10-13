@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   ContentStatus,
   ContentType,
-  JevCheckStatus,
+  BrandCheckStatus,
   Objective,
   OriginalityStatus,
   Prisma,
@@ -48,6 +48,11 @@ const briefSourceSchema = z.object({
       excerpt: z.string().default(''),
       /** platform → post-agent account the analysed post went out on. */
       accounts: z.record(z.string(), z.string()).default({}),
+      /** Competitors the Scout could not score, for the chat's "Accounts:" note. */
+      unscored: z
+        .array(z.object({ handle: z.string(), family: z.enum(['REEL', 'IMAGE']) }))
+        .catch([])
+        .default([]),
     })
     .optional(),
 });
@@ -116,7 +121,7 @@ export class BriefService {
   /** WRITTEN → GATED and the handoff outbox row commit together, or not at all. */
   async gatePassed(
     brief: Pick<PostBrief, 'id' | 'status'>,
-    checks: { jevCheck: 'passed' | 'skipped'; originality: 'checked' | 'unchecked' },
+    checks: { brandCheck: 'passed' | 'skipped'; originality: 'checked' | 'unchecked' },
   ): Promise<boolean> {
     const now = this.clock.now();
     return this.prisma.$transaction(async (tx) => {
@@ -124,7 +129,7 @@ export class BriefService {
         brief,
         'GATE_PASSED',
         {
-          jevCheck: checks.jevCheck === 'passed' ? JevCheckStatus.PASSED : JevCheckStatus.SKIPPED,
+          brandCheck: checks.brandCheck === 'passed' ? BrandCheckStatus.PASSED : BrandCheckStatus.SKIPPED,
           originality:
             checks.originality === 'checked' ? OriginalityStatus.CHECKED : OriginalityStatus.UNCHECKED,
           revisionReason: null,

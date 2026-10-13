@@ -43,10 +43,13 @@ export const envSchema = z
     POSTOS_API_KEY_SSM_PREFIX: z.string().default('/postos/marketing-agent/brands'),
     POSTOS_API_KEY: z.string().default(''),
 
-    // Decision model (Jev now, self-hosted Laya later — same contract).
-    DECISION_BASE_URL: z.string().default(''),
-    DECISION_API_KEY: z.string().default(''),
-    DECISION_MODEL: z.string().default('jev-latest'),
+    // post-agent → this agent: the key post-agent sends to POST /service/post-images.
+    // Blank turns the endpoint off (503). At least 32 characters in production.
+    POST_IMAGE_SERVICE_API_KEY: z.string().default(''),
+    // Chromium for the post images (site screenshots + rendering). Blank uses
+    // Playwright's own Chromium (`npx playwright-core install chromium-headless-shell`).
+    BROWSER_EXECUTABLE_PATH: z.string().default(''),
+    BROWSER_NAVIGATION_TIMEOUT_MS: z.coerce.number().int().positive().default(20_000),
 
     // Meta Graph API, read-only, through the PostOS-owned house account.
     META_GRAPH_VERSION: z.string().default('v24.0'),
@@ -64,6 +67,10 @@ export const envSchema = z
     AI_PROVIDER: z.enum(['anthropic', 'google', 'mock']).default('mock'),
     AI_API_KEY: z.string().default(''),
     AI_MODEL: z.string().default('claude-opus-5'),
+    // The cheap model for the marketing loop's post tagging (labels + relevance)
+    // and the gate's brand check. Same AI_PROVIDER and AI_API_KEY; the
+    // Strategist and Writer keep AI_MODEL.
+    AI_TAGGING_MODEL: z.string().min(1).default('claude-haiku-4-5-20251001'),
     AI_MAX_TOKENS: z.coerce.number().int().positive().default(16_000),
     AI_EFFORT: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).default('high'),
     AI_TIMEOUT_MS: z.coerce.number().int().positive().default(120_000),
@@ -129,6 +136,13 @@ export const envSchema = z
         path: ['POSTOS_API_KEY_SOURCE'],
         message:
           'POSTOS_API_KEY_SOURCE must be ssm in production; one shared env key would act for every brand',
+      });
+    }
+    if (env.NODE_ENV === 'production' && env.POST_IMAGE_SERVICE_API_KEY && env.POST_IMAGE_SERVICE_API_KEY.length < 32) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['POST_IMAGE_SERVICE_API_KEY'],
+        message: 'POST_IMAGE_SERVICE_API_KEY must be at least 32 characters in production',
       });
     }
     if (env.RATE_LIMIT_DRIVER === 'dynamodb' && !env.RATE_LIMIT_TABLE) {

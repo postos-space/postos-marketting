@@ -56,6 +56,8 @@ describe('MasterAgent and Master Prompt', () => {
         approve_plan: {},
         edit_plan: {},
         reject_plan: {},
+        approve_suggestion: {},
+        dismiss_suggestion: {},
         set_image_source: {},
       }),
     };
@@ -96,6 +98,8 @@ describe('MasterAgent and Master Prompt', () => {
     expect(options.system).toBe(MASTER_AGENT_SYSTEM_PROMPT);
     expect(Object.keys(options.tools).sort()).toEqual([
       'approve_plan',
+      'approve_suggestion',
+      'dismiss_suggestion',
       'edit_plan',
       'marketing_agent',
       'post_agent',

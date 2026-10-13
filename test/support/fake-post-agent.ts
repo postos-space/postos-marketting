@@ -168,7 +168,7 @@ export interface FakePost {
   idempotencyKey: string | null;
   externalRef: string | null;
   source: string | null;
-  jevCheck: string | null;
+  brandCheck: string | null;
   originality: string | null;
   scheduledAt: Date | null;
   publishedAt: Date | null;
@@ -300,7 +300,7 @@ interface DraftDto {
   scheduleAt?: string;
   /** false when absent or null (@IsOptional). */
   proposeSchedule: boolean;
-  jevCheck: string;
+  brandCheck: string;
   originality: string;
 }
 
@@ -541,7 +541,7 @@ export class FakePostAgent {
       idempotencyKey: dto.idempotencyKey,
       externalRef: dto.externalRef,
       source: dto.source,
-      jevCheck: dto.jevCheck,
+      brandCheck: dto.brandCheck,
       originality: dto.originality,
       scheduledAt,
       publishedAt: null,
@@ -817,7 +817,7 @@ export class FakePostAgent {
       status: post.status,
       externalRef: post.externalRef,
       source: post.source,
-      jevCheck: post.jevCheck,
+      brandCheck: post.brandCheck,
       originality: post.originality,
       createdAt: post.createdAt.toISOString(),
       variants: post.variants.map((variant) => ({
@@ -1084,7 +1084,7 @@ export class FakePostAgent {
       idempotencyKey: null,
       externalRef: null,
       source: null,
-      jevCheck: null,
+      brandCheck: null,
       originality: null,
       scheduledAt: null,
       publishedAt: input.publishedAt,
@@ -1150,7 +1150,7 @@ export class FakePostAgent {
       idempotencyKey: null,
       externalRef: null,
       source: null,
-      jevCheck: null,
+      brandCheck: null,
       originality: null,
       scheduledAt: input.scheduledAt,
       publishedAt: null,
@@ -1369,7 +1369,7 @@ const DRAFT_KEYS = [
   'variants',
   'scheduleAt',
   'proposeSchedule',
-  'jevCheck',
+  'brandCheck',
   'originality',
 ];
 const VARIANT_KEYS = ['platform', 'socialAccountId', 'text', 'mediaIds'];
@@ -1440,8 +1440,8 @@ function draftDto(body: unknown): DraftDto {
   if (dto.proposeSchedule != null && typeof dto.proposeSchedule !== 'boolean') {
     add('proposeSchedule', 'proposeSchedule must be a boolean value');
   }
-  if (typeof dto.jevCheck !== 'string' || !['passed', 'skipped'].includes(dto.jevCheck)) {
-    add('jevCheck', 'jevCheck must be one of the following values: passed, skipped');
+  if (typeof dto.brandCheck !== 'string' || !['passed', 'skipped'].includes(dto.brandCheck)) {
+    add('brandCheck', 'brandCheck must be one of the following values: passed, skipped');
   }
   if (typeof dto.originality !== 'string' || !['checked', 'unchecked'].includes(dto.originality)) {
     add('originality', 'originality must be one of the following values: checked, unchecked');
@@ -1461,7 +1461,7 @@ function draftDto(body: unknown): DraftDto {
     })),
     scheduleAt: (dto.scheduleAt as string | null | undefined) ?? undefined,
     proposeSchedule: dto.proposeSchedule === true,
-    jevCheck: dto.jevCheck as string,
+    brandCheck: dto.brandCheck as string,
     originality: dto.originality as string,
   };
 }

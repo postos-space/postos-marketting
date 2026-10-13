@@ -173,10 +173,31 @@ timeout as for every queue here.
 |---|---|
 | `/postos/marketing-agent/brands/<brandId>/POSTOS_API_KEY` | that brand's post-agent workspace key (`pk_…`, scopes `drafts:write`, `media:write`, `analytics:read`). Read on demand, cached 5 minutes. Requires `POSTOS_API_KEY_SOURCE=ssm`. |
 | `/postos/marketing-agent/META_PAGE_ACCESS_TOKEN` | the house account's Page token. Loaded at boot via `SSM_SECRET_PARAMETERS`. |
-| `/postos/marketing-agent/DECISION_API_KEY` | Jev. Loaded at boot via `SSM_SECRET_PARAMETERS`. |
+
+Since Scout v2, post tagging and the gate's brand check run on `AI_TAGGING_MODEL`
+with the same `AI_API_KEY` as the Strategist and Writer. The former decision-model
+key `/postos/marketing-agent/DECISION_API_KEY` is no longer read: remove it from
+`SSM_SECRET_PARAMETERS` and delete the parameter.
 
 The Worker's role needs `ssm:GetParameter` on the brand-key prefix in addition
 to the boot-time parameters.
+
+### Post images (post-agent's chat)
+
+`POST /service/post-images` is called by post-agent, not by users: no JWT, a
+service key in `Authorization: Bearer`. Set `POST_IMAGE_SERVICE_API_KEY` here
+(32+ random characters, an SSM parameter in `SSM_SECRET_PARAMETERS`) and the
+same value as `MARKETING_AGENT_API_KEY` in post-agent, with
+`MARKETING_AGENT_URL` pointing at this API. Blank, the endpoint answers 503 and
+post-agent's chat falls back to asking for an upload.
+
+The endpoint drives Chromium (playwright-core): it screenshots the user's link
+and renders the design to a JPEG. A request takes 20–60 s and about 1 GB of
+memory while Chromium runs, so it belongs on the API function with a timeout
+of at least 120 s (or a container), not on a 30 s API Gateway route. The
+Lambda image needs a Chromium build for Lambda (e.g. `@sparticuz/chromium`)
+and `BROWSER_EXECUTABLE_PATH` pointing at it; see TODOS.md. Every request the
+browser makes is checked against private address ranges (`url-safety.ts`).
 
 ### Alerts
 
@@ -243,7 +264,7 @@ checks that it falls inside the posting window of every platform of the draft
 in the client's timezone, not its date: the real post-agent picks it from its
 own clock, not the simulated one.
 
-Meta, Jev, the LLM (`AI_PROVIDER=mock`), the image model and this repo's
+Meta, the LLM (`AI_PROVIDER=mock`, which also answers the tagger and the brand check), the image model and this repo's
 object storage are fakes. post-agent is the contract fake in `test/support`
 by default, or the real post-agent API (Postgres, Redis, guards, DTOs,
 drafts, media checks, analytics) served by its harness

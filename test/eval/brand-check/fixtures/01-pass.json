@@ -1,0 +1,33 @@
+{
+  "id": "brand-check-01-pass",
+  "brand": {
+    "name": "Northwind Coffee",
+    "voice": "warm, practical, a little nerdy",
+    "audience": "home baristas",
+    "bannedTopics": [
+      "politics"
+    ],
+    "bannedWords": [
+      "cheap",
+      "best coffee in the world"
+    ]
+  },
+  "brief": {
+    "hook_type": "question",
+    "cta_type": "comment",
+    "angle": "Which brew variable to change first when a cup tastes flat"
+  },
+  "variants": [
+    {
+      "platform": "INSTAGRAM",
+      "text": "When a cup tastes flat, what do you change first?\n\nWe always start with the grind: two clicks finer, same dose, same water. Nine times out of ten the sweetness comes back.\n\nWhat is your first move? Tell us in the comments.",
+      "expect": "PASS"
+    },
+    {
+      "platform": "LINKEDIN",
+      "text": "When a cup tastes flat, what is the first variable you change?\n\nIn our roastery the answer is always grind size. Changing one thing at a time is how we teach new baristas to taste.\n\nWhich variable do you reach for first? Let us know in the comments.",
+      "expect": "PASS"
+    }
+  ],
+  "expect": "PASS"
+}

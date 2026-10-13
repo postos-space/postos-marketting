@@ -1,0 +1,61 @@
+{
+  "id": "tagger-01-northwind-coffee",
+  "brand": {
+    "name": "Northwind Coffee",
+    "industry": "Specialty coffee",
+    "description": "Small-batch roaster shipping beans within days of roasting",
+    "targetAudience": "home baristas",
+    "voice": "warm, practical, a little nerdy",
+    "pillars": ["brewing tips", "origin stories", "behind the roastery"]
+  },
+  "posts": [
+    {
+      "id": "n1",
+      "knownFormat": "reel",
+      "text": "Why does your pour-over taste sour even with good beans? It is almost always the grind. Watch us dial it in from 18 to 15 clicks, then tell us your grinder setting in the comments.",
+      "expect": { "format": "reel", "hook_type": "question", "cta_type": "comment", "topic_pillar": "brewing tips", "relevance": "on_topic" }
+    },
+    {
+      "id": "n2",
+      "knownFormat": "carousel",
+      "text": "93% of the coffee we buy comes from three farms we have visited in person. Swipe through to meet the families behind your morning cup in Huila, Colombia. Save this for your next bag.",
+      "expect": { "format": "carousel", "hook_type": "stat", "cta_type": "save", "topic_pillar": "origin stories", "relevance": "on_topic" }
+    },
+    {
+      "id": "n3",
+      "knownFormat": "single_image",
+      "text": "Darker roast does not mean stronger coffee. Our head roaster explains what actually changes in the drum between light and dark. Send this to the friend who always orders extra bold.",
+      "expect": { "format": "single_image", "hook_type": "contrarian", "cta_type": "share", "topic_pillar": "behind the roastery", "relevance": "on_topic" }
+    },
+    {
+      "id": "n4",
+      "knownFormat": "text",
+      "text": "How to brew a cleaner French press in four minutes: coarse grind, a 1:15 ratio, one stir at the bloom, and a slow plunge. The full guide is on our site, link in bio.",
+      "expect": { "format": "text", "hook_type": "how_to", "cta_type": "link", "topic_pillar": "brewing tips", "relevance": "on_topic" }
+    },
+    {
+      "id": "n5",
+      "knownFormat": "single_image",
+      "text": "Flash sale on gaming chairs! 40% off ergonomic racing seats this weekend only. DM us CHAIR for the discount code.",
+      "expect": { "format": "single_image", "hook_type": "offer", "cta_type": "dm", "topic_pillar": "other", "relevance": "off_topic" }
+    },
+    {
+      "id": "n6",
+      "knownFormat": "reel",
+      "text": "Last summer I quit my job and drove a van across Norway. This is the fjord sunrise that made every long night worth it.",
+      "expect": { "format": "reel", "hook_type": "story", "cta_type": "none", "topic_pillar": "other", "relevance": "off_topic" }
+    },
+    {
+      "id": "n7",
+      "knownFormat": "reel",
+      "text": "☕️🔥 #mondaymood @rival.roasters",
+      "expect": { "relevance": "short" }
+    },
+    {
+      "id": "n8",
+      "knownFormat": "carousel",
+      "text": "Five beans on our roaster this month: a washed Yirgacheffe, a honey-processed Tarrazú, a natural Sidamo, a Huila microlot and our house decaf.",
+      "expect": { "format": "carousel", "hook_type": "list", "cta_type": "none", "topic_pillar": "origin stories", "relevance": "on_topic" }
+    }
+  ]
+}

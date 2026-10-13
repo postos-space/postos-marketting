@@ -4,12 +4,15 @@ import { AnalyzedPostStatus, PostBriefKind, PostBriefStatus } from '@prisma/clie
 import { CLOCK, type Clock } from '../../common/clock/clock.js';
 import { POSTOS_API, type PostosApi } from '../../clients/postos/postos-api.client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { mediaFamilyOf } from '../../clients/meta/meta-graph.client.js';
 import {
+  NEXT_POST_MIN_AGE_MS,
   OUTBOX_RELAY_AFTER_MS,
   RECENT_BRIEF_WINDOW_MS,
   STALE_QUEUED_ANALYSIS_MS,
   WATCH_LOOKBACK_MS,
 } from '../marketing.constants.js';
+import { ownEngagement, ownSnapshotsDue } from '../own24h.pure.js';
 import type { MarketingJobOf } from '../marketing.schemas.js';
 import { isLinkBroken, type PostosRead } from '../postos-refusal.js';
 import { AlertService } from '../services/alert.service.js';
@@ -32,6 +35,8 @@ import { isAwaitingApproval, selectNextPostTarget } from '../watch.pure.js';
  * MARKETING_WATCH (build plan §7.2), hourly. For each linked brand: a post
  * published through post-agent at least 24 hours ago, not yet analysed, while
  * no agent next-post is still waiting on the user → one MARKETING_NEXT_POST.
+ * Every published variant seen at 24 hours or older first gets its 24-hour
+ * OwnPostSnapshot (Scout v2), whether or not a next post follows.
  *
  * Idempotent by the unique `AnalyzedPost.postosVariantId`: a second run, or a
  * redelivered message, finds the row and does nothing.
@@ -74,7 +79,7 @@ export class WatchJob {
     if (!isLinked(brand) || !pillarsOf(brand).length) return { skipped: 'not_linked' };
 
     const linkCheck = this.linkCheck(brand);
-    if (await this.hasPendingNextPost(brand, linkCheck)) return { skipped: 'pending_next_post' };
+    const pending = await this.hasPendingNextPost(brand, linkCheck);
 
     const now = this.clock.now();
     let rows: PublishedRow[];
@@ -82,8 +87,13 @@ export class WatchJob {
       rows = await this.reader.published(brand, new Date(now.getTime() - WATCH_LOOKBACK_MS));
     } catch (error) {
       await linkCheck(error, 'published');
+      // Pending, the watch had nothing to do but the snapshots; the next hour tries again.
+      if (pending) return { skipped: 'pending_next_post' };
       throw error;
     }
+    // Before any NEXT_POST, and even when the pile-up guard skips it.
+    await this.snapshotOwnPosts(brand, rows, now);
+    if (pending) return { skipped: 'pending_next_post' };
     const analyzed = await this.prisma.analyzedPost.findMany({
       where: { postosVariantId: { in: rows.map((row) => row.variantId) } },
       select: { postosVariantId: true },
@@ -132,6 +142,37 @@ export class WatchJob {
 
     await this.queue.enqueue({ type: 'MARKETING_NEXT_POST', brandId: brand.id, analyzedPostId });
     return { enqueued: analyzedPostId, postId: target.postId };
+  }
+
+  /**
+   * Scout v2 §4 Step 9: the first time a published variant is seen at 24 hours
+   * or older (with analytics), its current views and engagement are recorded.
+   * post-agent keeps one analytics row per post per day, so this is the
+   * 24-hour value the Analyst compares. The unique variant id keeps a later
+   * watch from writing a second row.
+   */
+  private async snapshotOwnPosts(brand: MarketingBrand, rows: PublishedRow[], now: Date): Promise<void> {
+    const old = rows.filter((row) => now.getTime() - row.publishedAtDate.getTime() >= NEXT_POST_MIN_AGE_MS);
+    if (!old.length) return;
+    const existing = await this.prisma.ownPostSnapshot.findMany({
+      where: { postosVariantId: { in: old.map((row) => row.variantId) } },
+      select: { postosVariantId: true },
+    });
+    const due = ownSnapshotsDue(old, new Set(existing.map((row) => row.postosVariantId)), now);
+    if (!due.length) return;
+    await this.prisma.ownPostSnapshot.createMany({
+      data: due.map((row) => ({
+        brandId: brand.id,
+        postosVariantId: row.variantId,
+        // post-agent reports no media type: everything it publishes today is IMAGE family.
+        mediaFamily: mediaFamilyOf({ mediaType: row.mediaType }),
+        views: row.stats?.views ?? null,
+        engagement: ownEngagement(row.stats),
+        ageHours: (now.getTime() - row.publishedAtDate.getTime()) / 3_600_000,
+        capturedAt: now,
+      })),
+      skipDuplicates: true,
+    });
   }
 
   /**

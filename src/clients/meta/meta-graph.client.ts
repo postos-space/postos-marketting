@@ -1,5 +1,6 @@
 import { Logger } from '@nestjs/common';
 import { z } from 'zod';
+import type { MediaFamily } from '../../marketing-loop/ranking.pure.js';
 
 /**
  * Read-only Meta Graph client for the PostOS house Instagram account
@@ -19,9 +20,27 @@ export interface MetaMedia {
   /** Absent when the owner hides like counts. */
   likeCount: number | null;
   commentsCount: number;
+  /** Business Discovery's view count (Reels); null when Meta sends none. */
+  viewCount: number | null;
   timestamp: Date;
   mediaType: string;
+  /** Meta's media_product_type (REELS, FEED, STORY, AD); null when absent. */
+  mediaProductType: string | null;
   permalink: string | null;
+}
+
+/**
+ * REEL when Meta says `media_product_type: REELS`, or when the media is a
+ * VIDEO and Meta sent no product type. Everything else (IMAGE,
+ * CAROUSEL_ALBUM, a FEED video) is IMAGE.
+ */
+export function mediaFamilyOf(
+  media: { mediaType?: string | null; mediaProductType?: string | null },
+): MediaFamily {
+  const productType = media.mediaProductType?.trim().toUpperCase();
+  if (productType === 'REELS') return 'REEL';
+  if (!productType && media.mediaType?.trim().toUpperCase() === 'VIDEO') return 'REEL';
+  return 'IMAGE';
 }
 
 export interface BusinessDiscoveryResult {
@@ -127,8 +146,10 @@ const mediaSchema = z.object({
   caption: z.string().optional(),
   like_count: z.number().optional(),
   comments_count: z.number().optional(),
+  view_count: z.number().optional(),
   timestamp: z.string(),
   media_type: z.string().optional(),
+  media_product_type: z.string().optional(),
   permalink: z.string().optional(),
 });
 
@@ -161,7 +182,14 @@ export interface MetaGraphClientOptions {
 
 type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
-const MEDIA_FIELDS = 'id,caption,like_count,comments_count,timestamp,media_type,permalink';
+/** Business Discovery media fields (Scout v2: views and the product type, to tell Reels apart). */
+const MEDIA_FIELDS =
+  'id,caption,like_count,comments_count,view_count,timestamp,media_type,media_product_type,permalink';
+/**
+ * Hashtag top_media keeps the fields it always asked for: the hashtag path runs
+ * unchanged, and those two fields are Business Discovery's.
+ */
+const HASHTAG_MEDIA_FIELDS = 'id,caption,like_count,comments_count,timestamp,media_type,permalink';
 
 export class MetaGraphClient implements MetaGraphApi {
   private readonly logger = new Logger(MetaGraphClient.name);
@@ -220,7 +248,7 @@ export class MetaGraphClient implements MetaGraphApi {
   async hashtagTopMedia(hashtagId: string, limit = 50): Promise<MetaMedia[]> {
     const body = await this.get(`/${hashtagId}/top_media`, {
       user_id: this.options.igUserId,
-      fields: MEDIA_FIELDS,
+      fields: HASHTAG_MEDIA_FIELDS,
       limit: String(limit),
     });
     const parsed = z.object({ data: z.array(mediaSchema).default([]) }).safeParse(body);
@@ -316,8 +344,10 @@ function toMedia(media: z.infer<typeof mediaSchema>): MetaMedia {
     caption: media.caption ?? '',
     likeCount: typeof media.like_count === 'number' ? media.like_count : null,
     commentsCount: media.comments_count ?? 0,
+    viewCount: typeof media.view_count === 'number' ? media.view_count : null,
     timestamp: new Date(media.timestamp),
     mediaType: media.media_type ?? 'IMAGE',
+    mediaProductType: media.media_product_type ?? null,
     permalink: media.permalink ?? null,
   };
 }

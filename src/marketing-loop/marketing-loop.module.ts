@@ -10,7 +10,7 @@ import { StorageModule } from '../storage/storage.module.js';
 import { GateService } from './agents/gate.service.js';
 import { HandoffService } from './agents/handoff.service.js';
 import { PerformanceAnalystService } from './agents/performance-analyst.service.js';
-import { PostTagger } from './agents/post-tagger.service.js';
+import { PostTaggerService } from './agents/post-tagger.service.js';
 import { StrategistAgent } from './agents/strategist.agent.js';
 import { TrendScoutService } from './agents/trend-scout.service.js';
 import { WriterAgent } from './agents/writer.agent.js';
@@ -34,6 +34,7 @@ import { PlanningContextService } from './services/planning-context.service.js';
 import { PostosAnalyticsReader } from './services/postos-analytics.reader.js';
 import { PostosMediaService } from './services/postos-media.service.js';
 import { SignalStore } from './services/signal-store.service.js';
+import { SuggestedCompetitorService } from './services/suggested-competitor.service.js';
 import { SystemStateService } from './services/system-state.service.js';
 import { Stage1Runner } from './stage1.runner.js';
 import { MarketingLoopTools } from './tools/marketing-loop.tools.js';
@@ -64,12 +65,13 @@ import { MarketingLoopTools } from './tools/marketing-loop.tools.js';
     SystemStateService,
     MarketingBrandService,
     SignalStore,
+    SuggestedCompetitorService,
     PostosAnalyticsReader,
     PostosMediaService,
     PlanningContextService,
     BriefService,
     BatchPlanService,
-    PostTagger,
+    PostTaggerService,
     TrendScoutService,
     PerformanceAnalystService,
     StrategistAgent,
@@ -89,6 +91,6 @@ import { MarketingLoopTools } from './tools/marketing-loop.tools.js';
     MarketingProcessor,
     MarketingLoopTools,
   ],
-  exports: [MarketingProcessor, MarketingLoopTools, MarketingQueue, BatchPlanService],
+  exports: [MarketingProcessor, MarketingLoopTools, MarketingQueue, BatchPlanService, SignalStore, AgentRunRecorder],
 })
 export class MarketingLoopModule {}

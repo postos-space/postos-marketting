@@ -1,0 +1,23 @@
+{
+  "fixture": "brand-check-02-revise-soft-claim",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-07T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER=anthropic and AI_API_KEY set to replace it with AI_TAGGING_MODEL output."
+  },
+  "output": {
+    "variants": [
+      {
+        "platform": "INSTAGRAM",
+        "verdict": "REVISE",
+        "reason": "Remove or soften 'up to twice as good': the approved facts do not support it."
+      },
+      {
+        "platform": "LINKEDIN",
+        "verdict": "PASS",
+        "reason": ""
+      }
+    ]
+  }
+}

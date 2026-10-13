@@ -6,6 +6,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 
 export const META_TOKEN_STATE = 'meta.token';
 export const refreshFailuresKey = (brandId: string) => `refresh.failures.${brandId}`;
+/** The accounts (per media family) the brand's latest fresh Scout could not score. */
+export const scoutUnscoredKey = (brandId: string) => `scout.unscored.${brandId}`;
 
 export interface MetaTokenState {
   valid: boolean;

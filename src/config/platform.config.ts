@@ -234,6 +234,99 @@ const PROFILES: Record<Platform, PlatformProfile> = {
     ctaStyle: 'Usually just an open question. Never a hard sell.',
     hookGuidance: 'Say the interesting part immediately; there is no fold to earn.',
   },
+
+  [Platform.BLUESKY]: {
+    platform: Platform.BLUESKY,
+    label: 'Bluesky',
+    supportedContentTypes: [ContentType.TEXT, ContentType.IMAGE_POST],
+    supportedAspectRatios: ['1:1', '4:5', '16:9'],
+    defaultAspectRatio: '1:1',
+    // post-agent counts graphemes: an emoji is one character.
+    captionHardLimit: 300,
+    captionTargetChars: [60, 260],
+    hashtagRange: [0, 2],
+    emojiPolicy: 'sparing',
+    formatting: 'plain',
+    supportsThreads: true,
+    priorities: [
+      'One clear, specific thought that fits in 300 characters',
+      'A human, slightly informal voice',
+      'Something people want to reply to or repost',
+    ],
+    avoid: ['Marketing slogans', 'Hashtag strings', 'Cut-off sentences to fit the limit'],
+    ctaStyle: 'An open question or nothing; never a hard sell.',
+    hookGuidance: 'Lead with the most interesting sentence; there is no fold.',
+  },
+
+  [Platform.MASTODON]: {
+    platform: Platform.MASTODON,
+    label: 'Mastodon',
+    supportedContentTypes: [ContentType.TEXT, ContentType.IMAGE_POST],
+    supportedAspectRatios: ['1:1', '4:5', '16:9'],
+    defaultAspectRatio: '1:1',
+    // Most servers allow 500; each link counts as 23.
+    captionHardLimit: 500,
+    captionTargetChars: [80, 450],
+    hashtagRange: [1, 3],
+    emojiPolicy: 'sparing',
+    formatting: 'line-breaks',
+    supportsThreads: true,
+    priorities: [
+      'Useful, sincere content over promotion',
+      'CamelCase hashtags, which is how people search and how screen readers read them',
+      'A conversational tone that invites replies',
+    ],
+    avoid: ['Ad-like copy', 'Engagement bait', 'Hashtags inside every sentence'],
+    ctaStyle: 'Invite a reply or a boost, gently.',
+    hookGuidance: 'State the point in the first line; long preambles get scrolled past.',
+  },
+
+  // Not a Writer target yet (service drafts carry no title): see PUBLISHABLE_FORMATS.
+  [Platform.PINTEREST]: {
+    platform: Platform.PINTEREST,
+    label: 'Pinterest',
+    supportedContentTypes: [ContentType.IMAGE_POST],
+    supportedAspectRatios: ['4:5', '9:16', '1:1'],
+    defaultAspectRatio: '4:5',
+    captionHardLimit: 800,
+    captionTargetChars: [100, 500],
+    hashtagRange: [0, 5],
+    emojiPolicy: 'none',
+    formatting: 'plain',
+    supportsThreads: false,
+    priorities: [
+      'Searchable, keyword-rich description of what the pin shows',
+      'A vertical image that reads at thumbnail size',
+      'A clear reason to save or click through',
+    ],
+    avoid: ['Vague mood copy without keywords', 'Hashtag walls'],
+    ctaStyle: 'Save it for later, or one clear click-through.',
+    hookGuidance: 'The image is the hook; the first words of the description should name the idea.',
+  },
+
+  // Not a Writer target yet (service drafts carry no title): see PUBLISHABLE_FORMATS.
+  [Platform.DRIBBBLE]: {
+    platform: Platform.DRIBBBLE,
+    label: 'Dribbble',
+    supportedContentTypes: [ContentType.IMAGE_POST],
+    // post-agent letterboxes every shot to 800x600.
+    supportedAspectRatios: ['1:1', '16:9'],
+    defaultAspectRatio: '16:9',
+    // Dribbble documents no description limit; this is a generous ceiling.
+    captionHardLimit: 5000,
+    captionTargetChars: [80, 600],
+    hashtagRange: [0, 0],
+    emojiPolicy: 'none',
+    formatting: 'line-breaks',
+    supportsThreads: false,
+    priorities: [
+      'The design decision behind the work, in a designer’s words',
+      'Process and constraints, not marketing claims',
+    ],
+    avoid: ['Sales copy', 'Hashtags (Dribbble uses tags instead)'],
+    ctaStyle: 'Invite feedback on the work.',
+    hookGuidance: 'The shot is the hook; the description explains the thinking.',
+  },
 };
 
 export function getPlatformProfile(platform: Platform): PlatformProfile {

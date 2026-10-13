@@ -15,7 +15,7 @@ import { LayoutComposerService } from '../../src/image/layout-composer.service.j
 import { GateService } from '../../src/marketing-loop/agents/gate.service.js';
 import { HandoffService } from '../../src/marketing-loop/agents/handoff.service.js';
 import { PerformanceAnalystService } from '../../src/marketing-loop/agents/performance-analyst.service.js';
-import { PostTagger } from '../../src/marketing-loop/agents/post-tagger.service.js';
+import { PostTaggerService } from '../../src/marketing-loop/agents/post-tagger.service.js';
 import { StrategistAgent } from '../../src/marketing-loop/agents/strategist.agent.js';
 import { TrendScoutService } from '../../src/marketing-loop/agents/trend-scout.service.js';
 import { WriterAgent } from '../../src/marketing-loop/agents/writer.agent.js';
@@ -39,6 +39,7 @@ import { PlanningContextService } from '../../src/marketing-loop/services/planni
 import { PostosAnalyticsReader } from '../../src/marketing-loop/services/postos-analytics.reader.js';
 import { PostosMediaService } from '../../src/marketing-loop/services/postos-media.service.js';
 import { SignalStore } from '../../src/marketing-loop/services/signal-store.service.js';
+import { SuggestedCompetitorService } from '../../src/marketing-loop/services/suggested-competitor.service.js';
 import { SystemStateService } from '../../src/marketing-loop/services/system-state.service.js';
 import { Stage1Runner } from '../../src/marketing-loop/stage1.runner.js';
 import { MarketingLoopTools } from '../../src/marketing-loop/tools/marketing-loop.tools.js';
@@ -51,7 +52,6 @@ import { FakePostAgent, fakePostosApi } from './fake-post-agent.js';
 import {
   FakeAi,
   FakeImageProvider,
-  FakeJev,
   FakeMeta,
   FakeStorageProvider,
   RecordingPublisher,
@@ -60,8 +60,8 @@ import {
 
 /**
  * The real marketing-loop services, wired by hand onto fakes: an in-memory
- * Prisma, a fake post-agent, fake Jev, Meta and LLM, in-memory storage and a
- * clock that only moves when the test says so.
+ * Prisma, a fake post-agent, fake Meta and LLM (tagging and the brand check
+ * included), in-memory storage and a clock that only moves when the test says so.
  */
 
 export const LINK = {
@@ -71,15 +71,18 @@ export const LINK = {
   apiKey: 'pk_harness_test_key_00000000000000000000000000',
 };
 
+/** The harness's AI_TAGGING_MODEL; the Strategist and Writer run FakeAi's own model. */
+export const TAGGING_MODEL = 'claude-haiku-4-5-20251001';
+
 export function testConfig() {
   return {
     nodeEnv: 'test',
+    ai: { model: 'fake-model', taggingModel: TAGGING_MODEL },
     imageProvider: { url: 'https://images.test/', apiKey: 'k', timeoutMs: 1000, maxAttempts: 1 },
     storage: { signedUrlTtlSeconds: 900 },
     generation: { qaMaxAttempts: 1, carouselMaxSlides: 8, embeddingDimensions: 1536 },
     marketing: {
       postos: { baseUrl: 'http://post-agent.test', apiKeySource: 'env', apiKeySsmPrefix: '/x', apiKey: LINK.apiKey },
-      decision: { baseUrl: 'https://jev.test', apiKey: 'k', model: 'jev-latest' },
       meta: { graphVersion: 'v24.0', houseIgUserId: '1789', pageAccessToken: 't', hourlyCallBudget: 180 },
     },
   };
@@ -103,7 +106,6 @@ export function createMarketingHarness(options: HarnessOptions = {}) {
   const queue = MarketingQueue.using(publisher);
   const postAgent = new FakePostAgent(clock, LINK, options.accounts);
   const postos = options.postos ?? fakePostosApi(postAgent);
-  const jev = new FakeJev();
   const meta = new FakeMeta();
   const fakeAi = new FakeAi();
   const ai = fakeAi as unknown as AiService;
@@ -134,12 +136,13 @@ export function createMarketingHarness(options: HarnessOptions = {}) {
   const images = new MarketingImageService(imageGeneration, composer, renderer, assets, storage);
   const media = new PostosMediaService(postos, images, briefs);
   const context = new PlanningContextService(memory, prisma);
-  const tagger = new PostTagger(jev);
-  const scout = new TrendScoutService(meta, hashtagBudget, throttle, tagger, signals, state, clock);
+  const tagger = new PostTaggerService(ai, prisma, configService);
+  const suggestions = new SuggestedCompetitorService(prisma, meta, throttle, chat, clock);
+  const scout = new TrendScoutService(meta, hashtagBudget, throttle, tagger, signals, state, clock, suggestions);
   const analyst = new PerformanceAnalystService(reader, tagger, memory, creativePerformance, prisma, clock);
   const strategist = new StrategistAgent(ai, prompts);
   const writer = new WriterAgent(ai, prompts);
-  const gate = new GateService(postos, jev, signals, briefs);
+  const gate = new GateService(postos, ai, signals, briefs, configService);
   const handoff = new HandoffService(postos, brands, briefs, plans, media, reader, chat, queue, alerts, recorder, clock);
   const stage1 = new Stage1Runner(scout, analyst, signals, recorder);
   const watch = new WatchJob(brands, reader, briefs, queue, prisma, postos, clock, alerts);
@@ -151,13 +154,15 @@ export function createMarketingHarness(options: HarnessOptions = {}) {
   const retention = new RetentionJob(signals, plans, prisma, clock);
   const processor = new MarketingProcessor(watch, nextPost, batchPlan, write, handoff, refresh, tokenCheck, retention, queue, clock);
   const uploads = new BriefImageUploadService(prisma, storage, plans);
-  const tools = new MarketingLoopTools(plans, queue);
+  const tools = new MarketingLoopTools(plans, queue, suggestions);
 
   /** A linked brand with an owner, pillars, competitors and seed hashtags. */
   function seedBrand(seed: {
     pillars?: string[];
     competitors?: string[];
     hashtags?: string[];
+    /** Hashtag Search is off by default (Scout v2); on runs the v1 path. */
+    hashtagSearchEnabled?: boolean;
     linked?: boolean;
     bannedWords?: string[];
   } = {}) {
@@ -174,6 +179,7 @@ export function createMarketingHarness(options: HarnessOptions = {}) {
       postosClientId: seed.linked === false ? null : LINK.clientId,
       currentPillarSet: seed.pillars ?? ['brewing tips', 'behind the scenes', 'origin stories'],
       pillarSetVersion: 1,
+      hashtagSearchEnabled: seed.hashtagSearchEnabled ?? false,
     });
     for (const username of seed.competitors ?? ['rival.roasters']) {
       db.insert('competitorHandle', { brandId: brand.id, username, followersCount: 5000, validatedAt: clock.now() });
@@ -237,7 +243,6 @@ export function createMarketingHarness(options: HarnessOptions = {}) {
     queue,
     postAgent,
     postos,
-    jev,
     meta,
     ai: fakeAi,
     storage,
@@ -245,7 +250,7 @@ export function createMarketingHarness(options: HarnessOptions = {}) {
     imageProvider,
     services: {
       chat, recorder, alerts, state, throttle, hashtagBudget, brands, signals, reader, briefs, plans, images,
-      media, context, tagger, scout, analyst, strategist, writer, gate, handoff, stage1, uploads, tools,
+      media, context, tagger, scout, analyst, strategist, writer, gate, handoff, stage1, uploads, tools, suggestions,
     },
     jobs: { watch, nextPost, batchPlan, write, refresh, tokenCheck, retention, processor },
     seedBrand,

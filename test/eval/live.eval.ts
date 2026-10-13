@@ -1,8 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { AnthropicProvider } from '../../src/ai/providers/anthropic.provider.js';
 import {
+  BRAND_CHECK_SCHEMA_NAME,
+  BrandCheckOutputSchema,
   STRATEGIST_SCHEMA_NAME,
   StrategistOutputSchema,
+  TAGGER_SCHEMA_NAME,
+  TaggerOutputSchema,
   WRITER_SCHEMA_NAME,
   WriterOutputSchema,
   type StrategistOutput,
@@ -19,16 +23,52 @@ import {
   type EvalRecording,
   type EvalResult,
 } from './eval-harness.js';
+import {
+  BRAND_CHECK_RECORDING_DIR,
+  TAGGER_RECORDING_DIR,
+  brandCheckPrompts,
+  evaluateBrandCheck,
+  evaluateTagger,
+  loadBrandCheckFixtures,
+  loadBrandCheckRecording,
+  loadTaggerFixtures,
+  loadTaggerRecording,
+  saveRecorded,
+  taggerPrompts,
+  type ScoutEvalResult,
+} from './scout-eval-harness.js';
 
 /**
  * `pnpm eval:live`: re-records every fixture against the real model and
  * compares the pass rate with the recordings it replaces. Run it before any
- * Strategist or Writer prompt change ships (build plan §9, D11).
+ * Strategist, Writer, tagger or brand-check prompt change ships (build plan
+ * §9, D11; Scout v2 §5).
  *
- * Needs AI_PROVIDER=anthropic and AI_API_KEY (AI_MODEL optional). Recordings
- * are overwritten unless EVAL_WRITE=0. This is the only test that calls a
- * real model, and it only runs when EVAL_LIVE=1.
+ * Needs AI_PROVIDER=anthropic and AI_API_KEY (AI_MODEL and AI_TAGGING_MODEL
+ * optional). Recordings are overwritten unless EVAL_WRITE=0. This is the only
+ * test that calls a real model, and it only runs when EVAL_LIVE=1.
  */
+
+function requireLiveKey(): string {
+  if (process.env.AI_PROVIDER !== 'anthropic' || !process.env.AI_API_KEY) {
+    throw new Error('eval:live needs AI_PROVIDER=anthropic and AI_API_KEY');
+  }
+  return process.env.AI_API_KEY;
+}
+
+function liveProvider(model: string): AnthropicProvider {
+  return new AnthropicProvider({
+    apiKey: requireLiveKey(),
+    model,
+    maxTokens: Number(process.env.AI_MAX_TOKENS ?? 16_000),
+    effort: (process.env.AI_EFFORT as 'high') ?? 'high',
+    timeoutMs: Number(process.env.AI_TIMEOUT_MS ?? 120_000),
+    maxRetries: 2,
+  });
+}
+
+const scoutPassRate = (results: ScoutEvalResult[]) =>
+  results.length ? results.filter((result) => result.pass).length / results.length : 0;
 
 const LIVE = process.env.EVAL_LIVE === '1';
 
@@ -118,5 +158,101 @@ const LIVE = process.env.EVAL_LIVE === '1';
       expect(passRate(after)).toBeGreaterThanOrEqual(passRate(before));
     },
     30 * 60_000,
+  );
+});
+
+(LIVE ? describe : describe.skip)('pnpm eval:live (Scout v2 prompts on AI_TAGGING_MODEL)', () => {
+  const taggingModel = process.env.AI_TAGGING_MODEL ?? 'claude-haiku-4-5-20251001';
+
+  it(
+    're-records the tagging + relevance fixtures and does not lower the pass rate',
+    async () => {
+      Logger.overrideLogger(['error']);
+      const provider = liveProvider(taggingModel);
+      const before: ScoutEvalResult[] = [];
+      const after: ScoutEvalResult[] = [];
+      for (const fixture of loadTaggerFixtures()) {
+        before.push(await evaluateTagger(fixture, loadTaggerRecording(fixture.id)));
+        try {
+          const { object } = await provider.generateObject({
+            ...taggerPrompts(fixture),
+            model: taggingModel,
+            schema: TaggerOutputSchema,
+            schemaName: TAGGER_SCHEMA_NAME,
+            purpose: 'eval.tagger',
+            effort: 'low',
+          });
+          const recording = {
+            fixture: fixture.id,
+            recordedWith: { provider: 'anthropic', model: taggingModel, at: new Date().toISOString() },
+            output: object,
+          };
+          after.push(await evaluateTagger(fixture, recording));
+          if (process.env.EVAL_WRITE !== '0') saveRecorded(TAGGER_RECORDING_DIR, recording);
+        } catch (error) {
+          after.push({
+            fixture: fixture.id,
+            pass: false,
+            checks: {},
+            failures: [`model call failed: ${error instanceof Error ? error.message : String(error)}`],
+          });
+        }
+      }
+      console.log(
+        [
+          `tagger eval:live against ${taggingModel}`,
+          ...after.map((result) => `${result.fixture.padEnd(28)} ${result.pass ? 'pass' : `FAIL (${result.failures.join('; ')})`}`),
+          `pass rate ${(scoutPassRate(before) * 100).toFixed(0)}% → ${(scoutPassRate(after) * 100).toFixed(0)}%`,
+        ].join('\n'),
+      );
+      expect(scoutPassRate(after)).toBeGreaterThanOrEqual(scoutPassRate(before));
+    },
+    10 * 60_000,
+  );
+
+  it(
+    're-records the brand-check fixtures and does not lower the pass rate',
+    async () => {
+      Logger.overrideLogger(['error']);
+      const provider = liveProvider(taggingModel);
+      const before: ScoutEvalResult[] = [];
+      const after: ScoutEvalResult[] = [];
+      for (const fixture of loadBrandCheckFixtures()) {
+        before.push(evaluateBrandCheck(fixture, loadBrandCheckRecording(fixture.id)));
+        try {
+          const { object } = await provider.generateObject({
+            ...brandCheckPrompts(fixture),
+            model: taggingModel,
+            schema: BrandCheckOutputSchema,
+            schemaName: BRAND_CHECK_SCHEMA_NAME,
+            purpose: 'eval.brand_check',
+            effort: 'low',
+          });
+          const recording = {
+            fixture: fixture.id,
+            recordedWith: { provider: 'anthropic', model: taggingModel, at: new Date().toISOString() },
+            output: object,
+          };
+          after.push(evaluateBrandCheck(fixture, recording));
+          if (process.env.EVAL_WRITE !== '0') saveRecorded(BRAND_CHECK_RECORDING_DIR, recording);
+        } catch (error) {
+          after.push({
+            fixture: fixture.id,
+            pass: false,
+            checks: {},
+            failures: [`model call failed: ${error instanceof Error ? error.message : String(error)}`],
+          });
+        }
+      }
+      console.log(
+        [
+          `brand-check eval:live against ${taggingModel}`,
+          ...after.map((result) => `${result.fixture.padEnd(36)} ${result.pass ? 'pass' : `FAIL (${result.failures.join('; ')})`}`),
+          `pass rate ${(scoutPassRate(before) * 100).toFixed(0)}% → ${(scoutPassRate(after) * 100).toFixed(0)}%`,
+        ].join('\n'),
+      );
+      expect(scoutPassRate(after)).toBeGreaterThanOrEqual(scoutPassRate(before));
+    },
+    10 * 60_000,
   );
 });

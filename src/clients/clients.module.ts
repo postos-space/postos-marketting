@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppConfig, CONFIG_KEY } from '../config/configuration.js';
-import { DECISION_CLIENT, JevDecisionClient } from './decision/decision.client.js';
 import { HashtagBudgetService, MetaCallThrottle } from './meta/meta-budget.service.js';
 import { META_GRAPH_CLIENT, MetaGraphClient } from './meta/meta-graph.client.js';
 import { POSTOS_API, PostosApiClient } from './postos/postos-api.client.js';
@@ -14,22 +13,11 @@ import {
 /**
  * Outbound clients for the marketing loop. Each is built from configuration
  * here and injected by token, so tests and the E2E harness swap in fakes for
- * Jev, Meta and post-agent without touching the agents.
+ * Meta and post-agent without touching the agents. (Tagging and the brand
+ * check go through AiService on AI_TAGGING_MODEL.)
  */
 @Module({
   providers: [
-    {
-      provide: DECISION_CLIENT,
-      inject: [ConfigService],
-      useFactory: (configService: ConfigService) => {
-        const { decision } = configService.getOrThrow<AppConfig>(CONFIG_KEY).marketing;
-        return new JevDecisionClient({
-          baseUrl: decision.baseUrl,
-          apiKey: decision.apiKey,
-          model: decision.model,
-        });
-      },
-    },
     {
       provide: META_GRAPH_CLIENT,
       inject: [ConfigService],
@@ -56,7 +44,6 @@ import {
     MetaCallThrottle,
   ],
   exports: [
-    DECISION_CLIENT,
     META_GRAPH_CLIENT,
     POSTOS_CREDENTIALS,
     POSTOS_API,

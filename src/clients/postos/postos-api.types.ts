@@ -17,7 +17,10 @@ import { z } from 'zod';
  * the `to…` mappers turn post-agent's DTOs into the loop's own types.
  */
 
-/** post-agent's `Platform` enum. */
+/**
+ * post-agent's `Platform` enum, all of it, so data about any platform post-agent
+ * supports parses here. Which ones the Writer targets is PUBLISHABLE_FORMATS.
+ */
 export const POSTOS_PLATFORMS = [
   'INSTAGRAM',
   'FACEBOOK',
@@ -25,6 +28,11 @@ export const POSTOS_PLATFORMS = [
   'X',
   'TIKTOK',
   'YOUTUBE',
+  'THREADS',
+  'BLUESKY',
+  'MASTODON',
+  'PINTEREST',
+  'DRIBBBLE',
 ] as const;
 export type PostosPlatform = (typeof POSTOS_PLATFORMS)[number];
 
@@ -61,7 +69,7 @@ export interface ServiceDraftRequest {
    * share no slot. Never an error. Inert on `POST posts/drafts/validate`.
    */
   proposeSchedule?: boolean;
-  jevCheck: 'passed' | 'skipped';
+  brandCheck: 'passed' | 'skipped';
   originality: 'checked' | 'unchecked';
 }
 
@@ -149,7 +157,7 @@ export const serviceDraftResponseSchema = z.object({
   status: z.string(),
   externalRef: z.string().nullish(),
   source: z.string().nullish(),
-  jevCheck: z.string().nullish(),
+  brandCheck: z.string().nullish(),
   originality: z.string().nullish(),
   createdAt: z.string().nullish(),
   /** Request order. */
@@ -324,6 +332,8 @@ export type AnalyticsPostsPageDto = z.infer<typeof analyticsPostsPageSchema>;
 
 /** Engagement counts in the loop's terms (see `toPostStats`). */
 export interface PostosPostStats {
+  /** post-agent's `views` (Instagram, Facebook, X); also the fallback for `impressions`. */
+  views?: number;
   impressions?: number;
   reach?: number;
   likes?: number;
@@ -362,6 +372,7 @@ type CountKey = Exclude<keyof PostosPostStats, 'capturedAt'>;
  * The first key with a number wins.
  */
 const STAT_SOURCES: ReadonlyArray<readonly [CountKey, readonly string[]]> = [
+  ['views', ['views']],
   ['impressions', ['impressions', 'views']],
   ['reach', ['reach']],
   ['likes', ['likes', 'reactions']],

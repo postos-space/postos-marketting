@@ -139,6 +139,17 @@ describe('MarketingController', () => {
     expect(brands.update).toHaveBeenCalledWith(BRAND_ID, { postosWorkspaceId: '', postosClientId: '' });
   });
 
+  it('turns Hashtag Search on or off with a boolean, and refuses anything else', async () => {
+    brands.update.mockClear();
+    const on = await call('PATCH', `/brands/${BRAND_ID}/marketing`, OWNER, { hashtagSearchEnabled: true });
+    expect(on.statusCode).toBe(200);
+    expect(brands.update).toHaveBeenCalledWith(BRAND_ID, { hashtagSearchEnabled: true });
+
+    const refused = await call('PATCH', `/brands/${BRAND_ID}/marketing`, OWNER, { hashtagSearchEnabled: 'yes' });
+    expect(refused.statusCode).toBe(400);
+    expect(brands.update).toHaveBeenCalledTimes(1);
+  });
+
   it('needs ADMIN to change settings but lets an EDITOR upload an image', async () => {
     const forbidden = await call('POST', `/brands/${BRAND_ID}/marketing/competitors`, EDITOR, { username: 'rival' });
     expect(forbidden.statusCode).toBe(403);

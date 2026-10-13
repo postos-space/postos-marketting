@@ -1,9 +1,10 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import { JevCheckStatus, OriginalityStatus, PostBriefKind, type PostBrief } from '@prisma/client';
+import { BrandCheckStatus, OriginalityStatus, PostBriefKind, type PostBrief } from '@prisma/client';
 import { CLOCK, type Clock } from '../../common/clock/clock.js';
 import { safeErrorMessage } from '../../common/observability/redact.js';
 import { POSTOS_API, PostosValidationError, type PostosApi } from '../../clients/postos/postos-api.client.js';
 import { buildServiceDraftRequest, needsImage } from '../briefs.pure.js';
+import { accountsFooter } from '../jobs/job-text.js';
 import type { BriefDraft, BriefSpec } from '../marketing.schemas.js';
 import { describeRefusal, isKeyRefusal, isLinkBroken, isRetryable, type PostosStep } from '../postos-refusal.js';
 import { AgentRunRecorder } from '../services/agent-run.recorder.js';
@@ -99,7 +100,7 @@ export class HandoffService {
               draft,
               mediaId,
               accounts,
-              jevCheck: brief.jevCheck === JevCheckStatus.PASSED ? 'passed' : 'skipped',
+              brandCheck: brief.brandCheck === BrandCheckStatus.PASSED ? 'passed' : 'skipped',
               originality: brief.originality === OriginalityStatus.CHECKED ? 'checked' : 'unchecked',
             }),
           );
@@ -180,13 +181,15 @@ export class HandoffService {
 
   private async afterHandoff(brief: PostBrief, spec: BriefSpec, draft: BriefDraft): Promise<void> {
     if (brief.kind === PostBriefKind.NEXT_POST) {
-      const excerpt = sourceOf(brief)?.excerpt;
+      const source = sourceOf(brief);
+      const excerpt = source?.excerpt;
       const from = excerpt ? `how '${excerpt}' did` : 'how your last post did';
+      const footer = accountsFooter(source?.unscored);
       await this.chat.post({
         brandId: brief.brandId,
         conversationId: brief.conversationId,
         kind: 'next_post_ready',
-        text: `I drafted your next post from ${from} and what's trending. It's waiting for your approval in PostOS. Want me to create and schedule more? How many?`,
+        text: `I drafted your next post from ${from} and what's trending. It's waiting for your approval in PostOS. Want me to create and schedule more? How many?${footer ? `\n${footer}` : ''}`,
         data: {
           briefId: brief.id,
           platforms: spec.platforms,

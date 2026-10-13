@@ -17,7 +17,7 @@ import { PostosAnalyticsReader } from '../services/postos-analytics.reader.js';
 import { SignalStore, type SignalView } from '../services/signal-store.service.js';
 import { Stage1Runner } from '../stage1.runner.js';
 import { DeferJobError, PlanningAbortedError } from './job-errors.js';
-import { etaText } from './job-text.js';
+import { accountsFooter, etaText } from './job-text.js';
 
 /**
  * MARKETING_BATCH_PLAN (build plan §7.2): only when the user asks. Analyst ∥
@@ -165,7 +165,7 @@ export class BatchPlanJob {
       };
     }
 
-    const { decision, analyst } = await this.stage1.run(brand, { conversationId });
+    const { decision, analyst, unscored } = await this.stage1.run(brand, { conversationId });
     if (decision.action === 'defer') {
       if (!job.notBefore) {
         await this.chat.post({
@@ -197,6 +197,7 @@ export class BatchPlanJob {
         degraded: decision.degraded,
         platforms,
         accounts: PostosAnalyticsReader.accountMap(accounts),
+        unscored,
       },
       stage1At: this.clock.now(),
       useStoredInsights: decision.useStoredInsights,
@@ -226,6 +227,7 @@ export class BatchPlanJob {
       'Approve it, tell me what to change, or reject it with feedback.',
       // Images only for the posts that carry one; the others go out as text.
       planImageNote(doc.briefs),
+      accountsFooter((plan.stage1 as unknown as PlanStage1).unscored),
     ].filter(Boolean);
 
     await this.chat.post({

@@ -105,5 +105,72 @@
     "recommendations": {},
     "source": "Meta Threads API Documentation",
     "verifiedAt": "2026-09-15"
+  },
+  "BLUESKY": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["text"]
+    },
+    "hardConstraints": {
+      "text": {
+        "maxLength": 300
+      }
+    },
+    "recommendations": {
+      "note": "post-agent counts graphemes: an emoji is one character"
+    },
+    "source": "post-agent social_media.json (Bluesky / AT Protocol)",
+    "verifiedAt": "2026-10-11"
+  },
+  "MASTODON": {
+    "enabled": true,
+    "contentSchema": {
+      "requiredFields": ["text"]
+    },
+    "hardConstraints": {
+      "text": {
+        "maxLength": 500
+      }
+    },
+    "recommendations": {
+      "note": "most servers allow 500 characters; each link counts as 23"
+    },
+    "source": "post-agent social_media.json (Mastodon)",
+    "verifiedAt": "2026-10-11"
+  },
+  "PINTEREST": {
+    "enabled": false,
+    "contentSchema": {
+      "requiredFields": ["title", "text"]
+    },
+    "hardConstraints": {
+      "title": {
+        "maxLength": 100
+      },
+      "text": {
+        "maxLength": 800
+      }
+    },
+    "recommendations": {
+      "note": "post-agent publishes pins, but service drafts carry no title or board, so this agent does not draft for Pinterest yet"
+    },
+    "source": "post-agent social_media.json (Pinterest API v5)",
+    "verifiedAt": "2026-10-11"
+  },
+  "DRIBBBLE": {
+    "enabled": false,
+    "contentSchema": {
+      "requiredFields": ["title"]
+    },
+    "hardConstraints": {
+      "title": {
+        "maxLength": 100
+      }
+    },
+    "recommendations": {
+      "note": "post-agent publishes shots (Pro/Team accounts), but service drafts carry no title, so this agent does not draft for Dribbble yet"
+    },
+    "source": "post-agent social_media.json (Dribbble API v2)",
+    "verifiedAt": "2026-10-11"
   }
 }

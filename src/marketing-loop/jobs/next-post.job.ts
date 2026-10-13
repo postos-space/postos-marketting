@@ -75,7 +75,7 @@ export class NextPostJob {
         focusPostId: analyzed.postosPostId,
         conversationId,
       });
-      const { decision, analyst } = stage1;
+      const { decision, analyst, unscored } = stage1;
 
       if (decision.action === 'defer') {
         if (!job.notBefore) {
@@ -149,6 +149,7 @@ export class NextPostJob {
                 postId: analyzed.postosPostId,
                 excerpt: focus?.excerpt ?? '',
                 accounts: focus?.accountsByPlatform ?? {},
+                unscored: unscored.map((entry) => ({ handle: entry.handle, family: entry.family })),
               },
             },
             platforms: spec.platforms,

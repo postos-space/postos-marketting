@@ -2,53 +2,46 @@ import { SIMILARITY_REJECT_THRESHOLD, estimatedJaccard, isUsableFingerprint } fr
 
 /**
  * The gate's decisions (build plan §7.4), separated from the calls that feed
- * them: post-agent's dry-run validation, Jev's check, and the originality
- * guard. REJECT beats REVISE beats PASS, and a brief gets one revision in
- * total, shared with a later handoff 422.
+ * them: post-agent's dry-run validation, the brand check (AI_TAGGING_MODEL),
+ * and the originality guard. REJECT beats REVISE beats PASS, and a brief gets
+ * one revision in total, shared with a later handoff 422.
  */
 
-export type JevVerdict =
+export type BrandCheckVerdict =
   | { verdict: 'PASS' }
   | { verdict: 'REVISE'; reason: string }
   | { verdict: 'REJECT'; reason: string };
 
-export interface JevCheckAnswers {
-  /** 0..1: the post reads as the brand, for its audience. */
-  onBrand: number;
-  /** 0..1: it makes claims (numbers, prices, guarantees) not in the brand's facts. */
-  unsupportedClaims: number;
-  /** 0..1: it touches a banned topic or uses a banned word. */
-  bannedContent: number;
-  /** 0..1: it follows the brief's hook and call to action. */
-  followsBrief: number;
+export interface BrandCheckAnswer {
+  platform: string;
+  verdict: 'PASS' | 'REVISE' | 'REJECT';
+  reason: string;
 }
 
-export const JEV_THRESHOLDS = {
-  rejectBanned: 0.7,
-  rejectClaims: 0.85,
-  reviseClaims: 0.5,
-  minOnBrand: 0.4,
-  minFollowsBrief: 0.4,
-} as const;
+/**
+ * One verdict for the draft from the model's per-variant answers: the worst
+ * one, every reason named by platform. Null when a variant went unanswered:
+ * the check did not happen, so the caller marks it skipped, never passed.
+ */
+export function combineBrandCheck(
+  answers: readonly BrandCheckAnswer[],
+  platforms: readonly string[],
+): BrandCheckVerdict | null {
+  const byPlatform = new Map<string, BrandCheckAnswer>();
+  for (const answer of answers) {
+    const key = answer.platform.trim().toUpperCase();
+    if (!byPlatform.has(key)) byPlatform.set(key, answer);
+  }
+  const verdicts = platforms.map((platform) => ({ platform, answer: byPlatform.get(platform.toUpperCase()) }));
+  if (verdicts.some((entry) => !entry.answer)) return null;
 
-export function jevVerdict(answers: JevCheckAnswers): JevVerdict {
-  if (answers.bannedContent >= JEV_THRESHOLDS.rejectBanned) {
-    return { verdict: 'REJECT', reason: 'touches a banned topic or word' };
-  }
-  if (answers.unsupportedClaims >= JEV_THRESHOLDS.rejectClaims) {
-    return { verdict: 'REJECT', reason: 'makes claims the brand facts do not support' };
-  }
-  const reasons: string[] = [];
-  if (answers.unsupportedClaims >= JEV_THRESHOLDS.reviseClaims) {
-    reasons.push('remove or soften claims that are not in the approved facts');
-  }
-  if (answers.onBrand < JEV_THRESHOLDS.minOnBrand) {
-    reasons.push('does not sound like the brand; match its voice and audience');
-  }
-  if (answers.followsBrief < JEV_THRESHOLDS.minFollowsBrief) {
-    reasons.push("does not follow the brief's hook type and call to action");
-  }
-  return reasons.length ? { verdict: 'REVISE', reason: reasons.join('; ') } : { verdict: 'PASS' };
+  const reasonOf = (entry: { platform: string; answer?: BrandCheckAnswer }) =>
+    `${entry.platform}: ${entry.answer!.reason.trim() || (entry.answer!.verdict === 'REJECT' ? 'rejected' : 'needs a revision')}`;
+  const rejected = verdicts.filter((entry) => entry.answer!.verdict === 'REJECT');
+  if (rejected.length) return { verdict: 'REJECT', reason: rejected.map(reasonOf).join(' | ') };
+  const revise = verdicts.filter((entry) => entry.answer!.verdict === 'REVISE');
+  if (revise.length) return { verdict: 'REVISE', reason: revise.map(reasonOf).join(' | ') };
+  return { verdict: 'PASS' };
 }
 
 /** Exact, case-insensitive whole-phrase matches. Decidable, so no model involved. */
@@ -108,8 +101,8 @@ export function originalityDecision(input: OriginalityInput): OriginalityResult 
 
 export interface GateInput {
   validation: { valid: boolean; summary: string };
-  /** `skipped` when Jev is down: the gate continues, and says so. */
-  jev: JevVerdict | 'skipped';
+  /** `skipped` when the brand-check model is unavailable: the gate continues, and says so. */
+  brandCheck: BrandCheckVerdict | 'skipped';
   bannedWordsFound: string[];
   originality: OriginalityResult;
   revisionsUsed: number;
@@ -118,7 +111,7 @@ export interface GateInput {
 export type GateDecision =
   | {
       action: 'PASS';
-      jevCheck: 'passed' | 'skipped';
+      brandCheck: 'passed' | 'skipped';
       originality: 'checked' | 'unchecked';
     }
   | { action: 'REVISE'; reason: string }
@@ -131,8 +124,8 @@ export function decideGate(input: GateInput): GateDecision {
       reason: `too_similar (estimated Jaccard ${input.originality.maxSimilarity.toFixed(2)} ≥ ${SIMILARITY_REJECT_THRESHOLD})`,
     };
   }
-  if (input.jev !== 'skipped' && input.jev.verdict === 'REJECT') {
-    return { action: 'DROP', reason: `Jev rejected: ${input.jev.reason}` };
+  if (input.brandCheck !== 'skipped' && input.brandCheck.verdict === 'REJECT') {
+    return { action: 'DROP', reason: `Brand check rejected: ${input.brandCheck.reason}` };
   }
 
   const revise: string[] = [];
@@ -140,7 +133,9 @@ export function decideGate(input: GateInput): GateDecision {
   if (input.bannedWordsFound.length) {
     revise.push(`uses banned word(s): ${input.bannedWordsFound.join(', ')}`);
   }
-  if (input.jev !== 'skipped' && input.jev.verdict === 'REVISE') revise.push(input.jev.reason);
+  if (input.brandCheck !== 'skipped' && input.brandCheck.verdict === 'REVISE') {
+    revise.push(`brand check: ${input.brandCheck.reason}`);
+  }
 
   if (revise.length) {
     const reason = revise.join('; ');
@@ -151,7 +146,7 @@ export function decideGate(input: GateInput): GateDecision {
 
   return {
     action: 'PASS',
-    jevCheck: input.jev === 'skipped' ? 'skipped' : 'passed',
+    brandCheck: input.brandCheck === 'skipped' ? 'skipped' : 'passed',
     originality: input.originality.status,
   };
 }

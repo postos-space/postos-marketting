@@ -1,5 +1,6 @@
 /**
- * The closed label sets Jev classifies against (build plan §7.1).
+ * The closed label sets the tagger classifies against (build plan §7.1; the
+ * Scout v2 tagger runs on AI_TAGGING_MODEL).
  *
  * The Scout and the Analyst tag with the same lists, which is what makes a
  * competitor's "question hook" comparable to one of the brand's own.
@@ -35,7 +36,14 @@ export interface PostLabels {
 export const LABEL_FEATURES = ['format', 'hook_type', 'cta_type', 'topic_pillar'] as const;
 export type LabelFeature = (typeof LABEL_FEATURES)[number];
 
-/** Choice criteria sent to Jev; the descriptions are the label definitions. */
+/** The label definitions the tagger prompt gives the model. */
+export const FORMAT_CRITERIA: Record<Format, string> = {
+  reel: 'A short video (an Instagram Reel or similar)',
+  carousel: 'Several images or slides in one post',
+  single_image: 'One image or photo',
+  text: 'Text only, no image or video',
+};
+
 export const HOOK_TYPE_CRITERIA: Record<HookType, string> = {
   question: 'Opens with a question addressed to the reader',
   stat: 'Opens with a number, statistic or data point',

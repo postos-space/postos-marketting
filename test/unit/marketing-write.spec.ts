@@ -1,6 +1,7 @@
 import { minhash } from '../../src/marketing-loop/minhash.pure.js';
-import { WRITER_SCHEMA_NAME } from '../../src/marketing-loop/marketing.schemas.js';
-import { mockWriterFixture } from '../../src/ai/providers/mock-marketing.fixtures.js';
+import { UpstreamUnavailableError } from '../../src/common/errors/app.errors.js';
+import { BRAND_CHECK_SCHEMA_NAME, WRITER_SCHEMA_NAME } from '../../src/marketing-loop/marketing.schemas.js';
+import { mockBrandCheckFixture, mockWriterFixture } from '../../src/ai/providers/mock-marketing.fixtures.js';
 import { createMarketingHarness, type MarketingHarness } from '../support/marketing-harness.js';
 import { solidJpeg } from '../support/marketing-fakes.js';
 
@@ -13,6 +14,15 @@ const SPEC = {
   platforms: ['INSTAGRAM'],
   suggestedLocalTime: null,
 };
+
+/** The brand check asks every variant for a rewrite. */
+const revise = ({ prompt }: { prompt: string }) => ({
+  variants: (mockBrandCheckFixture(prompt) as { variants: Array<{ platform: string }> }).variants.map((variant) => ({
+    platform: variant.platform,
+    verdict: 'REVISE',
+    reason: 'does not sound like the brand; match its voice and audience',
+  })),
+});
 
 const COMPETITOR_CAPTION =
   'Your grinder matters more than your beans. Here is the one setting change that fixed our bitter espresso for good.';
@@ -312,7 +322,7 @@ describe('Writer failures', () => {
 describe('the gate', () => {
   it('REVISE once, then DROPPED when the rewrite still fails', async () => {
     const { h, brand } = setup();
-    h.jev.override = (key) => (key === 'on_brand' ? { type: 'noul', noul: 0.1 } : undefined);
+    h.ai.handlers[BRAND_CHECK_SCHEMA_NAME] = revise;
     const row = insertBrief(h, brand.id);
 
     await h.run({ type: 'MARKETING_WRITE', brandId: brand.id, briefIds: [row.id] });
@@ -328,10 +338,7 @@ describe('the gate', () => {
   it('REVISE once, then GATED when the rewrite passes', async () => {
     const { h, brand } = setup();
     let gateCalls = 0;
-    h.jev.override = (key) => {
-      if (key === 'on_brand') gateCalls++;
-      return key === 'on_brand' && gateCalls === 1 ? { type: 'noul', noul: 0.1 } : undefined;
-    };
+    h.ai.handlers[BRAND_CHECK_SCHEMA_NAME] = (input) => (++gateCalls === 1 ? revise(input) : mockBrandCheckFixture(input.prompt));
     const row = insertBrief(h, brand.id);
 
     await h.run({ type: 'MARKETING_WRITE', brandId: brand.id, briefIds: [row.id] });
@@ -379,14 +386,14 @@ describe('the gate', () => {
     expect(brief(h, row.id)).toMatchObject({ status: 'GATED', originality: 'UNCHECKED' });
   });
 
-  it('continues with jevCheck skipped when Jev is down', async () => {
+  it('continues with brandCheck skipped when the brand-check model is down', async () => {
     const { h, brand } = setup();
-    h.jev.down = true;
+    h.ai.handlers[BRAND_CHECK_SCHEMA_NAME] = () => new UpstreamUnavailableError('anthropic');
     const row = insertBrief(h, brand.id);
 
     await h.run({ type: 'MARKETING_WRITE', brandId: brand.id, briefIds: [row.id] });
 
-    expect(brief(h, row.id)).toMatchObject({ status: 'GATED', jevCheck: 'SKIPPED' });
+    expect(brief(h, row.id)).toMatchObject({ status: 'GATED', brandCheck: 'SKIPPED' });
   });
 
   it('sends a banned word back for the one revision', async () => {

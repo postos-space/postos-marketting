@@ -13,6 +13,7 @@ import {
   MetaAccountNotFoundError,
   MetaHashtagLimitError,
   MetaRateLimitError,
+  mediaFamilyOf,
   type MetaGraphApi,
   type MetaMedia,
 } from '../../clients/meta/meta-graph.client.js';
@@ -21,33 +22,61 @@ import {
   COMPETITOR_MEDIA_LIMIT,
   HASHTAG_MEDIA_LIMIT,
   MIN_COMPETITOR_SIGNALS,
-  SCOUT_DECISION_CONCURRENCY,
   SIGNAL_REUSE_MS,
   TOP_SIGNALS,
 } from '../marketing.constants.js';
 import { minhash } from '../minhash.pure.js';
-import { competitorOutlier, hashtagVelocityScore, mergeTopSignals } from '../ranking.pure.js';
+import {
+  SHIPPED_MIN_MULTIPLE,
+  ageFairOutlier,
+  competitorOutlier,
+  hashtagVelocityScore,
+  mergeTopSignals,
+  percentileRanks,
+  rankShippedSignals,
+  unscoredFamilies,
+  type AgeFairPost,
+  type UnscoredAccount,
+} from '../ranking.pure.js';
 import type { ScoutOutcome } from '../stage1.pure.js';
-import { pillarsOf, type MarketingBrand } from '../services/marketing-brand.service.js';
-import { SignalStore, type NewSignal, type SignalView } from '../services/signal-store.service.js';
+import type { RunHandle } from '../services/agent-run.recorder.js';
+import type { MarketingBrand } from '../services/marketing-brand.service.js';
+import {
+  SignalStore,
+  type NewSignal,
+  type NewSnapshot,
+  type SignalView,
+} from '../services/signal-store.service.js';
+import { SuggestedCompetitorService } from '../services/suggested-competitor.service.js';
 import {
   META_TOKEN_STATE,
   SystemStateService,
+  scoutUnscoredKey,
   type MetaTokenState,
 } from '../services/system-state.service.js';
-import { PostTagger, brandProfileLine } from './post-tagger.service.js';
+import { PostTaggerService } from './post-tagger.service.js';
 
 /**
- * Trend Scout (build plan §5.2–5.3, §7.2): what is working in the brand's
- * market right now, from competitors (Business Discovery) and seed hashtags
- * (Hashtag Search top media), tagged and fit-scored by Jev, ranked into one
- * top 15.
+ * Trend Scout (build plan §5.2–5.3, §7.2; Scout v2): what is working in the
+ * brand's market right now.
+ *
+ * By default it reads competitors only (Business Discovery) and runs the
+ * shipped pipeline: each post's age-fair multiple against its own account's
+ * mature posts → keep ≥ 2× → tag → relevance filter → rank by multiple ×
+ * relevance → top 15. A brand with Hashtag Search on runs the v1 path
+ * unchanged: competitor outlier + seed-hashtag velocity, merged by percentile.
  *
  * Captions exist only in memory here, long enough to tag and fingerprint
  * them. What is stored is counts, labels, scores and the fingerprint.
  */
 
 export type ScoutResult = ScoutOutcome<SignalView>;
+
+interface CompetitorRead {
+  handle: { id: string; username: string };
+  followersCount: number | null;
+  media: MetaMedia[];
+}
 
 interface Candidate {
   key: string;
@@ -68,10 +97,11 @@ export class TrendScoutService {
     @Inject(META_GRAPH_CLIENT) private readonly meta: MetaGraphApi,
     private readonly hashtagBudget: HashtagBudgetService,
     private readonly throttle: MetaCallThrottle,
-    private readonly tagger: PostTagger,
+    private readonly tagger: PostTaggerService,
     private readonly signals: SignalStore,
     private readonly state: SystemStateService,
     @Inject(CLOCK) private readonly clock: Clock,
+    private readonly suggestions: SuggestedCompetitorService,
   ) {}
 
   /**
@@ -80,13 +110,19 @@ export class TrendScoutService {
    */
   async run(
     brand: MarketingBrand,
-    options: { reuseWithinMs?: number; signal?: AbortSignal } = {},
+    options: { reuseWithinMs?: number; signal?: AbortSignal; run?: RunHandle } = {},
   ): Promise<ScoutResult> {
     const reuseWithin = options.reuseWithinMs ?? SIGNAL_REUSE_MS;
     if (reuseWithin > 0) {
       const fresh = await this.signals.latestSelected(brand.id, reuseWithin);
       if (fresh.length) {
-        return { status: 'ok', signals: fresh, reused: true, hashtagsSkipped: false };
+        return {
+          status: 'ok',
+          signals: fresh,
+          reused: true,
+          hashtagsSkipped: false,
+          unscored: (await this.state.get<UnscoredAccount[]>(scoutUnscoredKey(brand.id))) ?? [],
+        };
       }
     }
 
@@ -96,9 +132,10 @@ export class TrendScoutService {
     }
 
     const competitors = brand.competitorHandles;
-    const hashtags = brand.seedHashtags;
+    // Hashtag Search is off unless the brand turned it on: no call, no budget.
+    const hashtags = brand.hashtagSearchEnabled ? brand.seedHashtags : [];
     if (!competitors.length && !hashtags.length) {
-      return { status: 'ok', signals: [], reused: false, hashtagsSkipped: false };
+      return { status: 'ok', signals: [], reused: false, hashtagsSkipped: false, unscored: [] };
     }
 
     // One call per competitor, at most two per hashtag (search + top media).
@@ -109,20 +146,41 @@ export class TrendScoutService {
     try {
       const now = this.clock.now();
       const fromCompetitors = await this.readCompetitors(brand);
-      const fromHashtags = await this.readHashtags(brand, now);
+      const fromHashtags = hashtags.length
+        ? await this.readHashtags(hashtags, now)
+        : { candidates: [], skipped: false, succeeded: 0 };
       // Nothing read at all is a failed Scout, not an empty market: the
       // failure table then falls back to stored signals.
       if (fromCompetitors.succeeded + fromHashtags.succeeded === 0) {
         return { status: 'failed', error: 'no Business Discovery or Hashtag Search call succeeded' };
       }
 
-      const candidates = dedupeByMedia([...fromCompetitors.candidates, ...fromHashtags.candidates]);
-      const top = await this.rankAndStore(brand, candidates, options.signal);
+      // Counts only, for the same-age baselines of a later version; nothing reads them yet.
+      await this.signals.saveSnapshots(brand.id, snapshotsOf(fromCompetitors.reads, now));
+      // Accounts competitors keep @mentioning (handles only; never fails the run).
+      await this.suggestions.observe(
+        brand,
+        fromCompetitors.reads.map((read) => ({ competitorHandleId: read.handle.id, media: read.media })),
+      );
+
+      let top: SignalView[];
+      let unscored: UnscoredAccount[] = [];
+      if (brand.hashtagSearchEnabled) {
+        const candidates = dedupeByMedia([
+          ...fromCompetitors.reads.flatMap(competitorCandidates),
+          ...fromHashtags.candidates,
+        ]);
+        top = await this.rankAndStore(brand, candidates, options);
+      } else {
+        ({ top, unscored } = await this.rankShipped(brand, fromCompetitors.reads, now, options));
+      }
+      await this.state.set(scoutUnscoredKey(brand.id), unscored);
       return {
         status: 'ok',
         signals: top,
         reused: false,
         hashtagsSkipped: fromHashtags.skipped,
+        unscored,
       };
     } catch (error) {
       if (error instanceof MetaRateLimitError) {
@@ -137,24 +195,11 @@ export class TrendScoutService {
 
   private async readCompetitors(
     brand: MarketingBrand,
-  ): Promise<{ candidates: Candidate[]; succeeded: number }> {
-    let succeeded = 0;
+  ): Promise<{ reads: CompetitorRead[]; succeeded: number }> {
     const perHandle = await mapWithConcurrency(brand.competitorHandles, 4, async (handle) => {
       try {
         const discovery = await this.meta.businessDiscovery(handle.username, COMPETITOR_MEDIA_LIMIT);
-        succeeded++;
-        return competitorOutlier(discovery.media).map(
-          (scored): Candidate => ({
-            key: `c:${scored.item.id}`,
-            source: 'COMPETITOR',
-            competitorHandleId: handle.id,
-            handle: handle.username,
-            hashtag: null,
-            followersCount: discovery.followersCount,
-            media: scored.item,
-            score: scored.score,
-          }),
-        );
+        return [{ handle, followersCount: discovery.followersCount, media: discovery.media }];
       } catch (error) {
         if (error instanceof MetaRateLimitError) throw error;
         const reason = error instanceof MetaAccountNotFoundError ? 'not readable' : safeErrorMessage(error);
@@ -162,16 +207,17 @@ export class TrendScoutService {
         return [];
       }
     });
-    return { candidates: perHandle.flat(), succeeded };
+    const reads = perHandle.flat();
+    return { reads, succeeded: reads.length };
   }
 
   private async readHashtags(
-    brand: MarketingBrand,
+    seeds: MarketingBrand['seedHashtags'],
     now: Date,
   ): Promise<{ candidates: Candidate[]; skipped: boolean; succeeded: number }> {
     const candidates: Candidate[] = [];
     let succeeded = 0;
-    for (const seed of brand.seedHashtags) {
+    for (const seed of seeds) {
       try {
         const slot = await this.hashtagBudget.acquire(seed.tag);
         let hashtagId = slot.hashtagId;
@@ -205,28 +251,24 @@ export class TrendScoutService {
     return { candidates, skipped: false, succeeded };
   }
 
+  /** The v1 path, for a brand with Hashtag Search on: unchanged but for the new columns. */
   private async rankAndStore(
     brand: MarketingBrand,
     candidates: Candidate[],
-    signal?: AbortSignal,
+    options: { signal?: AbortSignal; run?: RunHandle },
   ): Promise<SignalView[]> {
+    const { signal } = options;
     // A post with no caption has nothing to tag or fingerprint.
     const usable = candidates.filter((candidate) => candidate.media.caption.trim().length > 0);
-    const pillars = pillarsOf(brand);
-    const brandProfile = brandProfileLine(brand);
-
-    const tagged = await mapWithConcurrency(usable, SCOUT_DECISION_CONCURRENCY, async (candidate) => {
-      if (signal?.aborted) throw new Error('Scout stage timed out');
-      const tags = await this.tagger.tag(candidate.media.caption, { pillars, brandProfile });
-      return { candidate, tags };
-    });
+    const allTags = await this.tagger.tagMany(brand, usable.map((candidate) => tagItemOf(candidate.media)), options);
+    const tagged = usable.map((candidate, index) => ({ candidate, tags: allTags[index] }));
 
     const { ranked } = mergeTopSignals(
       tagged.map(({ candidate, tags }) => ({
         id: candidate.key,
         source: candidate.source,
         score: candidate.score,
-        brandFit: tags.brandFit ?? 0,
+        brandFit: tags.relevance,
       })),
       { limit: TOP_SIGNALS, minCompetitor: MIN_COMPETITOR_SIGNALS },
     );
@@ -242,19 +284,24 @@ export class TrendScoutService {
         handle: candidate.handle,
         hashtag: candidate.hashtag,
         mediaType: candidate.media.mediaType,
+        mediaProductType: candidate.media.mediaProductType,
         likeCount: candidate.media.likeCount,
         commentsCount: candidate.media.commentsCount,
+        viewCount: candidate.media.viewCount,
         followersCount: candidate.followersCount,
+        viewRate: viewRateOf(candidate.media.viewCount, candidate.followersCount),
         postedAt: candidate.media.timestamp,
         labels: {
-          format: formatFromMediaType(candidate.media.mediaType),
+          format: formatFromMediaType(candidate.media.mediaType, candidate.media.mediaProductType),
           hook_type: tags.hook_type,
           cta_type: tags.cta_type,
           topic_pillar: tags.topic_pillar,
         },
         pillarSetVersion: brand.pillarSetVersion,
         outlierScore: candidate.score,
-        brandFit: tags.brandFit ?? 0,
+        brandFit: tags.relevance,
+        relevance: tags.relevance,
+        relevanceUnknown: tags.relevanceUnknown,
         percentile: rank.percentile,
         finalScore: rank.finalScore,
         rank: rank.rank,
@@ -266,6 +313,144 @@ export class TrendScoutService {
     if (signal?.aborted) throw new Error('Scout stage timed out');
     return this.signals.saveRun(brand.id, randomUUID(), rows);
   }
+
+  /**
+   * The shipped pipeline (Scout, competitor source): age-fair multiple →
+   * keep ≥ 2× → tag (only these) → relevance filter → multiple × relevance →
+   * top 15. The kept list is stored for the backtest; the top 15 are selected.
+   */
+  private async rankShipped(
+    brand: MarketingBrand,
+    reads: CompetitorRead[],
+    now: Date,
+    options: { signal?: AbortSignal; run?: RunHandle },
+  ): Promise<{ top: SignalView[]; unscored: UnscoredAccount[] }> {
+    const { signal } = options;
+    const unscored: UnscoredAccount[] = [];
+    const outliers: Array<{ read: CompetitorRead; media: MetaMedia; multiple: number; viewRate: number | null }> = [];
+    for (const read of reads) {
+      const posts: AgeFairPost[] = read.media.map((media) => ({
+        id: media.id,
+        family: mediaFamilyOf(media),
+        timestamp: media.timestamp,
+        viewCount: media.viewCount,
+        likeCount: media.likeCount,
+        commentsCount: media.commentsCount,
+      }));
+      const scores = posts.map((post) => ({
+        family: post.family,
+        score: ageFairOutlier(post, posts, now, { followersCount: read.followersCount }),
+      }));
+      for (const family of unscoredFamilies(scores)) unscored.push({ handle: read.handle.username, family });
+      scores.forEach(({ score }, index) => {
+        if ('multiple' in score && score.multiple >= SHIPPED_MIN_MULTIPLE) {
+          outliers.push({ read, media: read.media[index], multiple: score.multiple, viewRate: score.viewRate });
+        }
+      });
+    }
+
+    // Only the outliers are tagged: the cost scales with what can make the top 15.
+    const allTags = await this.tagger.tagMany(brand, outliers.map((outlier) => tagItemOf(outlier.media)), options);
+    const tagged = outliers.map((outlier, index) => ({
+      outlier,
+      tags: allTags[index],
+      relevance: allTags[index].relevance,
+      relevanceUnknown: allTags[index].relevanceUnknown,
+    }));
+
+    const byId = new Map(tagged.map((entry) => [entry.outlier.media.id, entry]));
+    const ranked = rankShippedSignals(
+      tagged.map((entry) => ({
+        id: entry.outlier.media.id,
+        multiple: entry.outlier.multiple,
+        relevance: entry.relevance,
+        relevanceUnknown: entry.relevanceUnknown,
+        topicPillar: entry.tags.topic_pillar,
+      })),
+      { limit: TOP_SIGNALS },
+    );
+    const percentiles = percentileRanks(ranked.map((entry) => entry.finalScore));
+
+    const rows: NewSignal[] = ranked.map((rank, index) => {
+      const { outlier, tags, relevance, relevanceUnknown } = byId.get(rank.id)!;
+      const { media, read } = outlier;
+      return {
+        source: 'COMPETITOR',
+        competitorHandleId: read.handle.id,
+        mediaId: media.id,
+        permalink: media.permalink,
+        handle: read.handle.username,
+        hashtag: null,
+        mediaType: media.mediaType,
+        mediaProductType: media.mediaProductType,
+        likeCount: media.likeCount,
+        commentsCount: media.commentsCount,
+        viewCount: media.viewCount,
+        followersCount: read.followersCount,
+        viewRate: outlier.viewRate,
+        postedAt: media.timestamp,
+        labels: {
+          format: formatFromMediaType(media.mediaType, media.mediaProductType),
+          hook_type: tags.hook_type,
+          cta_type: tags.cta_type,
+          topic_pillar: tags.topic_pillar,
+        },
+        pillarSetVersion: brand.pillarSetVersion,
+        outlierScore: outlier.multiple,
+        brandFit: relevance,
+        relevance,
+        relevanceUnknown,
+        percentile: percentiles[index],
+        finalScore: rank.finalScore,
+        rank: rank.rank,
+        selected: rank.selected,
+        minhash: minhash(media.caption),
+      };
+    });
+
+    if (signal?.aborted) throw new Error('Scout stage timed out');
+    return { top: await this.signals.saveRun(brand.id, randomUUID(), rows), unscored };
+  }
+}
+
+/** v1: one competitor's posts scored against its own median (competitorOutlier). */
+function competitorCandidates(read: CompetitorRead): Candidate[] {
+  return competitorOutlier(read.media).map((scored) => ({
+    key: `c:${scored.item.id}`,
+    source: 'COMPETITOR',
+    competitorHandleId: read.handle.id,
+    handle: read.handle.username,
+    hashtag: null,
+    followersCount: read.followersCount,
+    media: scored.item,
+    score: scored.score,
+  }));
+}
+
+/** One snapshot per fetched competitor media: counts, family and age, nothing else. */
+function snapshotsOf(reads: readonly CompetitorRead[], now: Date): NewSnapshot[] {
+  return reads.flatMap((read) =>
+    read.media.map((media) => ({
+      competitorHandleId: read.handle.id,
+      mediaId: media.id,
+      mediaFamily: mediaFamilyOf(media),
+      ageHours: Math.max(0, (now.getTime() - media.timestamp.getTime()) / 3_600_000),
+      viewCount: media.viewCount,
+      engagement: Math.max(0, media.likeCount ?? 0) + Math.max(0, media.commentsCount),
+    })),
+  );
+}
+
+function tagItemOf(media: MetaMedia) {
+  return {
+    mediaId: media.id,
+    text: media.caption,
+    format: formatFromMediaType(media.mediaType, media.mediaProductType),
+  };
+}
+
+function viewRateOf(views: number | null, followers: number | null): number | null {
+  return views !== null && followers !== null && followers > 0 ? views / followers : null;
 }
 
 /** A competitor post can also surface under a seed hashtag; keep the competitor copy. */

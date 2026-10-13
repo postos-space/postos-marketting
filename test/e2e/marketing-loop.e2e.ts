@@ -4,9 +4,9 @@ import { join } from 'node:path';
 import { Logger } from '@nestjs/common';
 import { Test, type TestingModule } from '@nestjs/testing';
 import { FakeClock, CLOCK } from '../../src/common/clock/clock.js';
-import { DECISION_CLIENT } from '../../src/clients/decision/decision.client.js';
 import { META_GRAPH_CLIENT } from '../../src/clients/meta/meta-graph.client.js';
 import { IMAGE_GENERATION_PROVIDER } from '../../src/image/interfaces/image-provider.interface.js';
+import { MarketingBrandService } from '../../src/marketing-loop/services/marketing-brand.service.js';
 import { MarketingLoopTools } from '../../src/marketing-loop/tools/marketing-loop.tools.js';
 import { PrismaService } from '../../src/prisma/prisma.service.js';
 import { JobDispatcher } from '../../src/queues/job-dispatcher.js';
@@ -17,7 +17,6 @@ import { postingWindowSlots } from '../support/post-agent-rules.js';
 import { connectPostAgent, startFakeDriver, type DraftView, type PostAgentDriver } from '../support/post-agent-driver.js';
 import {
   FakeImageProvider,
-  FakeJev,
   FakeMeta,
   FakeStorageProvider,
   RecordingPublisher,
@@ -27,8 +26,8 @@ import {
 /**
  * Marketing-loop E2E (build plan §9 "Cross-repo E2E", §11.2–11.3): the whole
  * Nest app on a real Postgres, the production PostosApiClient talking HTTP to
- * a post-agent, and fake Meta, Jev and LLM (AI_PROVIDER=mock). The clock is
- * simulated.
+ * a post-agent, and fake Meta and LLM (AI_PROVIDER=mock, which also answers
+ * the tagger and the brand check). The clock is simulated.
  *
  * By default post-agent is the contract fake in test/support. Set
  * E2E_POSTOS_CONTROL_URL to run the same flows against the real post-agent
@@ -57,7 +56,6 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
   // A real post-agent checks proposed times against its own clock, so start from now.
   const clock = new FakeClock(CONTROL_URL ? new Date() : '2026-10-05T09:00:00.000Z');
   const publisher = new RecordingPublisher(clock);
-  const jev = new FakeJev();
   const meta = new FakeMeta();
   const images = new FakeImageProvider();
   let postAgent: PostAgentDriver;
@@ -100,7 +98,6 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
     moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(CLOCK).useValue(clock)
       .overrideProvider(QUEUE_PUBLISHER).useValue(publisher)
-      .overrideProvider(DECISION_CLIENT).useValue(jev)
       .overrideProvider(META_GRAPH_CLIENT).useValue(meta)
       .overrideProvider(IMAGE_GENERATION_PROVIDER).useValue(images)
       .overrideProvider(STORAGE_PROVIDER).useValue(new FakeStorageProvider())
@@ -111,6 +108,7 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
     dispatcher = moduleRef.get(JobDispatcher);
     await prisma.$executeRawUnsafe(`
       TRUNCATE TABLE "handoff_outbox", "post_briefs", "batch_plans", "analyzed_posts", "trend_signals",
+        "competitor_media_snapshots", "suggested_competitors", "own_post_snapshots", "tag_cache",
         "competitor_handles", "seed_hashtags", "hashtag_budget_uses", "meta_call_reservations",
         "marketing_system_state", "agent_runs", "messages", "conversations", "memories",
         "creative_performances", "generated_assets", "contents", "analytics_events", "brands", "users"
@@ -203,6 +201,8 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
 
     const drafts = await postAgent.draftsAwaitingApproval();
     expect(drafts).toHaveLength(1);
+    // Scout v2: the gate's brand check reached post-agent under its new name.
+    expect(drafts[0].brandCheck).toBe('passed');
     expect(drafts[0].variants[0].mediaIds).toHaveLength(1);
     expect(await postAgent.mediaStatus(drafts[0].variants[0].mediaIds[0])).toBe('READY');
     // BUILD_PLAN §11.2: one next-post draft with an image and a proposed time.
@@ -216,11 +216,18 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
     expect(asks).toHaveLength(1);
     expect((asks[0].content as { text?: string }).text).toContain('Want me to create and schedule more? How many?');
 
+    // Scout v2: the published post's 24-hour value, recorded by the watch before the next post.
+    const ownAt24h = await prisma.ownPostSnapshot.findMany({ where: { brandId: brand.id } });
+    expect(ownAt24h).toHaveLength(1);
+    expect(ownAt24h[0]).toMatchObject({ mediaFamily: 'IMAGE', ageHours: 25 });
+    expect(ownAt24h[0].engagement).toBeGreaterThan(0);
+
     // A second hourly watch creates nothing new while the draft waits for approval.
     clock.advanceHours(1);
     await dispatcher.dispatch('marketing', { type: 'MARKETING_WATCH' }, 1, 3);
     expect(await drain()).toEqual([]);
     expect(await postAgent.draftsAwaitingApproval()).toHaveLength(1);
+    expect(await prisma.ownPostSnapshot.count({ where: { brandId: brand.id } })).toBe(1);
 
     // The user approves it and it goes out; a week later the refresh measures it.
     await postAgent.approveAndPublish(drafts[0].postId, clock.now());
@@ -249,7 +256,22 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
     );
     // A failed Analyst or Scout still lets the loop draft (degraded), so the agent types alone would not show it.
     expect(runs.filter((run) => run.status !== 'SUCCEEDED')).toEqual([]);
-    expect(await prisma.trendSignal.count({ where: { brandId: brand.id } })).toBeGreaterThan(15);
+    // Scout v2, hashtags off by default: competitor posts at 2× or more of their account's mature
+    // median only (fakeMedia's three viral posts), each tagged once (tag cache), no Hashtag Search.
+    const signals = await prisma.trendSignal.findMany({ where: { brandId: brand.id } });
+    expect(signals.length).toBeGreaterThan(0);
+    expect(signals.every((signal) => signal.source === 'COMPETITOR' && signal.outlierScore >= 2)).toBe(true);
+    expect(signals.every((signal) => signal.relevance !== null)).toBe(true);
+    expect(meta.calls.some((call) => call.startsWith('search:') || call.startsWith('top:'))).toBe(false);
+    expect(await prisma.tagCache.count({ where: { brandId: brand.id } })).toBeGreaterThan(0);
+
+    // One snapshot per fetched competitor media per fresh Scout run (next post, weekly refresh);
+    // removing the competitor deletes its snapshots and signals at once (database cascade).
+    const handle = await prisma.competitorHandle.findFirstOrThrow({ where: { brandId: brand.id } });
+    expect(await prisma.competitorMediaSnapshot.count({ where: { competitorHandleId: handle.id } })).toBe(50);
+    await moduleRef.get(MarketingBrandService).removeCompetitor(brand.id, handle.id);
+    expect(await prisma.competitorMediaSnapshot.count({ where: { brandId: brand.id } })).toBe(0);
+    expect(await prisma.trendSignal.count({ where: { brandId: brand.id } })).toBe(0);
   }, 120_000);
 
   it('a batch of 3 → plan approved → 3 drafts; retrying every SQS message creates no duplicates', async () => {
@@ -297,8 +319,10 @@ describe('marketing loop E2E (Postgres + post-agent over HTTP)', () => {
     expect(
       drafts.map((draft) => ({ key: draft.idempotencyKey, ref: draft.externalRef, postId: draft.postId })).sort(byKey),
     ).toEqual(briefs.map((brief) => ({ key: brief.id, ref: brief.id, postId: brief.postosPostId })).sort(byKey));
-    // Each batch draft has a proposed time too (no Strategist time: post-agent proposes one).
+    // Each batch draft has a proposed time too (no Strategist time: post-agent proposes one),
+    // and carries the gate's brand check on the wire.
     for (const draft of drafts) expectProposedTime(draft);
+    expect(drafts.map((draft) => draft.brandCheck)).toEqual(['passed', 'passed', 'passed']);
 
     // The crash the idempotency key is for: post-agent stored the draft, then the worker died before
     // the brief was marked HANDED_OFF, so SQS redelivers its MARKETING_HANDOFF and this time the retry

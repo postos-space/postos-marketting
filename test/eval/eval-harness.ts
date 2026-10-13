@@ -138,6 +138,9 @@ export function strategistPrompts(fixture: EvalFixture): { system: string; promp
             excerpt: fixture.focus.excerpt,
             engagementRate: fixture.focus.engagementRate,
             accountMedian: fixture.focus.accountMedian,
+            // The fixtures carry lifetime rates: the Analyst's "early data" path.
+            basis: 'early_data',
+            at24h: null,
             multiple: fixture.focus.engagementRate / fixture.focus.accountMedian,
             labels: null,
           }
