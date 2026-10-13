@@ -101,7 +101,7 @@ describe('PostosApiClient over HTTP', () => {
     externalRef: BRIEF_ID,
     source: 'MARKETING_AGENT',
     variants: [{ platform: 'INSTAGRAM', text: 'Hello\n\n#coffee', mediaIds }],
-    jevCheck: 'passed',
+    brandCheck: 'passed',
     originality: 'checked',
     ...extra,
   });
@@ -125,7 +125,7 @@ describe('PostosApiClient over HTTP', () => {
       status: 'AWAITING_APPROVAL',
       externalRef: BRIEF_ID,
       source: 'MARKETING_AGENT',
-      jevCheck: 'passed',
+      brandCheck: 'passed',
       originality: 'checked',
       variants: [
         {
@@ -396,11 +396,26 @@ describe('PostosApiClient over HTTP', () => {
       'externalRef',
       'source',
       'variants',
-      'jevCheck',
+      'brandCheck',
       'originality',
     ]);
     // The same request with the header passes the body checks.
     await expect(client.forBrand(BRAND).validateDraft(request([]))).resolves.toMatchObject({ valid: false });
+  });
+
+  it('puts brandCheck on the wire; the old jevCheck name is now an unknown field', async () => {
+    const api = client.forBrand(BRAND);
+    const mediaId = await api.uploadJpeg(await solidJpeg(400, 500), 'brief.jpg');
+
+    await api.createDraft(request([mediaId], { brandCheck: 'skipped' }));
+    expect(sent('drafts')[0]).toMatchObject({ brandCheck: 'skipped' });
+    expect(sent('drafts')[0]).not.toHaveProperty('jevCheck');
+
+    const { brandCheck: _renamed, ...rest } = request([mediaId]);
+    const legacy = { ...rest, jevCheck: 'passed' } as unknown as ServiceDraftRequest;
+    const failure = (await api.validateDraft(legacy).catch((error: unknown) => error)) as PostosApiError;
+    expect(failure).toMatchObject({ status: 400, code: 'VALIDATION_FAILED' });
+    expect(failure.details.map((detail) => detail.field)).toEqual(expect.arrayContaining(['jevCheck', 'brandCheck']));
   });
 
   it('reads image sizes the way post-agent does: EXIF orientation 5–8 turns them, and only SOF0–SOF2 frames count', async () => {
@@ -574,7 +589,7 @@ describe('PostosApiClient over HTTP', () => {
       mediaCount: 1,
       permalink: post.variants[0].externalPostUrl,
       // post-agent's Instagram keys (views, reach, likes, comments, saves, shares, engagement), mapped.
-      stats: { impressions: 1000, reach: 800, likes: 60, comments: 8, shares: 2, saves: 5, capturedAt: null },
+      stats: { views: 1000, impressions: 1000, reach: 800, likes: 60, comments: 8, shares: 2, saves: 5, capturedAt: null },
     });
     // LinkedIn reports no analytics: the row is there, its stats are not.
     expect(linkedinRow).toMatchObject({ platform: 'LINKEDIN', text: 'On LinkedIn', mediaCount: 0, stats: null });
@@ -812,7 +827,7 @@ describe("the fake's proposed time (post-agent's proposeDraftSlot)", () => {
           mediaIds: platform === 'INSTAGRAM' ? [mediaId] : [],
         })),
         proposeSchedule: true,
-        jevCheck: 'passed',
+        brandCheck: 'passed',
         originality: 'checked',
         ...extra,
       };
@@ -1010,6 +1025,7 @@ describe('toPostStats: post-agent metric keys in the loop’s terms', () => {
   it('maps each alias metrics.pure.ts uses, per platform', () => {
     // Instagram
     expect(toPostStats({ reach: 700, views: 900, likes: 50, comments: 6, saves: 4, shares: 1, engagement: 6.79 })).toEqual({
+      views: 900,
       impressions: 900,
       reach: 700,
       likes: 50,
@@ -1020,6 +1036,7 @@ describe('toPostStats: post-agent metric keys in the loop’s terms', () => {
     });
     // Facebook: reactions are its likes.
     expect(toPostStats({ views: 900, reach: 700, reactions: 30, comments: 5, shares: 2, clicks: 9, engagement: 5.11 })).toEqual({
+      views: 900,
       impressions: 900,
       reach: 700,
       likes: 30,
@@ -1029,6 +1046,7 @@ describe('toPostStats: post-agent metric keys in the loop’s terms', () => {
     });
     // X: replies, reposts and bookmarks.
     expect(toPostStats({ views: 300, likes: 9, replies: 2, reposts: 1, bookmarks: 3, engagement: 5 })).toEqual({
+      views: 300,
       impressions: 300,
       likes: 9,
       comments: 2,
@@ -1041,12 +1059,12 @@ describe('toPostStats: post-agent metric keys in the loop’s terms', () => {
   it('prefers the primary key when post-agent sends both', () => {
     expect(
       toPostStats({ impressions: 1200, views: 900, likes: 1, reactions: 2, comments: 3, replies: 4, shares: 5, reposts: 6, saves: 7, bookmarks: 8 }),
-    ).toEqual({ impressions: 1200, likes: 1, comments: 3, shares: 5, saves: 7, capturedAt: null });
+    ).toEqual({ views: 900, impressions: 1200, likes: 1, comments: 3, shares: 5, saves: 7, capturedAt: null });
   });
 
   it("never copies post-agent's engagement percent: lift computes every rate itself", () => {
     const stats = toPostStats({ views: 0, likes: 3, engagement: 0 });
-    expect(stats).toEqual({ impressions: 0, likes: 3, capturedAt: null });
+    expect(stats).toEqual({ views: 0, impressions: 0, likes: 3, capturedAt: null });
     expect(stats).not.toHaveProperty('engagementRate');
     // Nothing to divide by: no rate at all, not post-agent's 0.
     expect(engagementRateOf(stats)).toBeNull();
@@ -1081,8 +1099,10 @@ describe('PostosAnalyticsReader.accountMap', () => {
         account('ig-2', 'INSTAGRAM'),
         account('li-1', 'LINKEDIN', 'NEEDS_RECONNECT'),
         account('threads-1', 'THREADS'),
+        // A platform post-agent may add later is skipped, not a parse error.
+        account('reddit-1', 'REDDIT'),
       ]),
-    ).toEqual({ INSTAGRAM: 'ig-1' });
+    ).toEqual({ INSTAGRAM: 'ig-1', THREADS: 'threads-1' });
   });
 
   it('falls back to an ACTIVE account that only lacks analytics scopes: post-agent drafts to it', () => {

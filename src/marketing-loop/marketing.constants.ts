@@ -21,7 +21,8 @@ export const SIGNAL_RETENTION_MS = 90 * DAY;
 export const STAGE_TIMEOUT_MS = 60_000;
 /** §7.2: Writers run at concurrency 6. */
 export const WRITER_CONCURRENCY = 6;
-export const SCOUT_DECISION_CONCURRENCY = 8;
+/** Tagging batches (25 captions each) in flight at once. */
+export const SCOUT_TAGGING_CONCURRENCY = 8;
 
 /** §7.4: the Strategist sees, and the gate compares against, the last 30 days. */
 export const RECENT_BRIEF_WINDOW_MS = 30 * DAY;
@@ -38,8 +39,10 @@ export const REFRESH_FAILURE_ALERT_STREAK = 2;
 
 /** §5.2: each brand defaults to 5 seed hashtags. */
 export const MAX_SEED_HASHTAGS = 5;
-/** The Scout backtest uses 15 handles; one Business Discovery call each. */
+/** The Scout backtest uses 15 handles; one Business Discovery call each. Caps adding by hand. */
 export const MAX_COMPETITOR_HANDLES = 15;
+/** Scout v2: approving a suggested competitor is refused once the brand tracks this many (by hand + suggested). */
+export const MAX_TRACKED_COMPETITORS = 30;
 /** Business Discovery returns this many recent posts per competitor. */
 export const COMPETITOR_MEDIA_LIMIT = 25;
 export const HASHTAG_MEDIA_LIMIT = 50;

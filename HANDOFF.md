@@ -1,4 +1,296 @@
-# HANDOFF: marketing-agent, 2026-10-07
+# HANDOFF: marketing-agent, connectors build (Phase 7), 2026-10-11
+
+post-agent gained YouTube, TikTok, Pinterest and Dribbble this round (`../post-agent/docs/CONNECTORS_BUILD_PLAN.md`). This folder's part is **Phase 7 only**: accept every post-agent platform, and let the Writer target only the platforms a service draft can publish to that the brand has connected. post-agent's side and the full acceptance table are in `../post-agent/HANDOFF.md`, and the frontend's is in `../postos-frontend/HANDOFF.md`. This folder is not a git repo; nothing was committed and the owner reviews and commits everything.
+
+**State:**
+- Phase 7 is done.
+- `npx tsc --noEmit -p tsconfig.json`, `pnpm lint` and `pnpm test` (686 tests; 681 before) are green.
+
+The previous hand-off (Scout v2, 2026-10-08) is kept unchanged at the end of this file.
+
+---
+
+## 1. Owner ruling this round
+
+| Question | Ruling |
+|---|---|
+| Service drafts carry only text and mediaIds. Pinterest and Dribbble require a title (and Pinterest a board), so every marketing draft for them would fail with 422. How should the Writer treat them? | **Exclude them**, like YouTube/TikTok, with TODOs. The enum and the post-agent client types still accept every platform. No service API change. |
+
+## 2. What changed
+
+- **Prisma:** the `Platform` enum gains `BLUESKY`, `MASTODON`, `PINTEREST` and `DRIBBBLE`, in a new additive migration `prisma/migrations/20261011000000_post_agent_platforms` (`ALTER TYPE … ADD VALUE`). It is applied to the local disposable E2E database, and `migrate diff` DB → schema is empty.
+- **post-agent client** (`src/clients/postos/postos-api.types.ts`): `POSTOS_PLATFORMS` now lists all 11 post-agent platforms. Response schemas already read `platform` as a string, and a platform post-agent adds later is skipped rather than failing a parse (tested).
+- **Writer targets** (`src/marketing-loop/marketing.schemas.ts`, `PUBLISHABLE_FORMATS`): Threads, Bluesky and Mastodon join Instagram, Facebook, LinkedIn and X.
+  - `PlanningContextService.publishablePlatforms` keeps only these, and only where the brand has an ACTIVE account. The Strategist's briefs are checked against that list (`briefs.pure.ts`). Platform rules still come from post-agent's `drafts/validate` in the gate.
+  - **Left out, with TODOs in the code and in `TODOS.md`:** YOUTUBE and TIKTOK ("Generate short videos for YouTube/TikTok."), and PINTEREST and DRIBBBLE (no title on service drafts).
+  - Threads, Bluesky and Mastodon take `single_image` and `text` briefs. A `single_image` brief goes out as text there, as it already does on Facebook, LinkedIn and X.
+- **Writing profiles** (`src/config/platform.config.ts`): new entries for Bluesky (300 characters; post-agent counts graphemes), Mastodon (500), Pinterest (800) and Dribbble. The last two are marked as not Writer targets yet.
+- **Platform rules copy** (`src/social/platform-spec/configs/social_media.json`, still used by the master agent's `get_platform_rules`): entries for the four new platforms. Pinterest and Dribbble are `enabled: false`, because this agent cannot draft for them. Existing entries keep their original formatting.
+
+## 3. Files changed
+
+| File | Change |
+|---|---|
+| `prisma/schema.prisma` | Platform enum + 4 values |
+| `prisma/migrations/20261011000000_post_agent_platforms/migration.sql` | new |
+| `src/clients/postos/postos-api.types.ts` | `POSTOS_PLATFORMS` = every post-agent platform |
+| `src/marketing-loop/marketing.schemas.ts` | `PUBLISHABLE_FORMATS` (+ Threads, Bluesky, Mastodon), TODOs, `IMAGE_PLATFORMS` TODO |
+| `src/config/platform.config.ts` | 4 writing profiles |
+| `src/social/platform-spec/configs/social_media.json` | 4 entries |
+| `test/unit/post-agent-platforms.spec.ts` | new: 5 tests (platform list = enum, a profile and a spec for every platform, Writer targets, ACTIVE-account rule, text-only on the new platforms) |
+| `test/unit/marketing-postos-client.spec.ts` | `accountMap`: Threads is now a post-agent platform; an unknown platform (`REDDIT`) is the skipped example |
+| `TODOS.md` | 2 new TODOs (videos for YouTube/TikTok; Pinterest/Dribbble once service drafts take a title) |
+
+## 4. Commands and results (final run, 2026-10-11)
+
+Node 22.23, pnpm 11 via corepack (`COREPACK_ENABLE_DOWNLOAD_PROMPT=0`). This folder has no `.env`; only `.env.example` exists, and it was not changed.
+
+| Command | Result |
+|---|---|
+| `find dist -type d -name '* 2'` | none |
+| `npx tsc --noEmit -p tsconfig.json` | exit 0 |
+| `corepack pnpm@11 lint` | exit 0 (`--max-warnings 0`) |
+| `corepack pnpm@11 test` | exit 0, 47 suites, 686 tests passed (681 before) |
+| `DATABASE_URL=…55432/postos_e2e npx prisma migrate deploy` + `migrate diff` | applied; empty diff |
+
+**Acceptance item 4** (marketing tsc, lint, test green): ✅. The full table is in `../post-agent/HANDOFF.md` section 4.
+
+## 5. New env vars
+
+None.
+
+## 6. Unfinished and why
+
+- **YouTube/TikTok:** not Writer targets; this agent makes no video. TODO in `TODOS.md`. TikTok drafts would also wait for the user's privacy choice in PostOS.
+- **Pinterest/Dribbble:** not Writer targets until post-agent's service draft takes a title (owner ruling). The post-agent TODO is in `../post-agent/docs/TODOS.md`.
+- **Threads images:** post-agent accepts one JPEG/PNG on Threads, but `IMAGE_PLATFORMS` stays Instagram-only (TODO in `marketing.schemas.ts`). Adding Threads changes the pinned image-choice chat messages, which is more than Phase 7 asks for.
+- The pre-existing TODO to remove this agent's copy of the platform rules (`src/social/platform-spec/`) still stands. Its new entries keep it consistent until then.
+
+---
+
+# Previous hand-off (Scout v2, 2026-10-08), unchanged
+
+# HANDOFF: marketing-agent, Scout v2, 2026-10-08
+
+Scout v2 is built to `docs/SCOUT_V2_BUILD_PLAN.md`, section 4 Steps 1–10, with the section 5 tests. Every section 6 acceptance item passes (table in section 4). This folder is not a git repo and nothing was committed; the owner reviews and commits everything, in both folders. post-agent's part (Step 6 only) is in `../post-agent/HANDOFF.md`.
+
+**State:**
+- All 10 steps are done.
+- tsc, lint, 681 unit + eval tests, and E2E 2/2 against both the fake and the real post-agent are green.
+- Four places where the plan and the code did not line up were put to the owner before building; the rulings are in section 1.
+- Open items, mostly owner review points, are in section 6.
+
+---
+
+## 1. Owner rulings this round (asked before building)
+
+| Question | Ruling |
+|---|---|
+| Step 2's "the brief's Accounts footer" does not exist in the code, and the Strategist prompt must never carry competitor handles. Where does it go? | An `Accounts:` line on the **`batch_plan`** and **`next_post_ready`** chat messages. |
+| With `hashtagSearchEnabled` on, which Scout pipeline runs? | The **whole v1 path unchanged**: `competitorOutlier`, hashtag velocity and `mergeTopSignals`, with the tagger's relevance as `brandFit`. The shipped age-fair pipeline runs only when hashtags are off. |
+| May `strategist.prompt.ts` change for Step 9's 24h comparison? It was frozen last round. | **Only the focus lines** ("The post this plan follows up"). `STRATEGIST_SYSTEM_PROMPT` is unchanged, and its pinned test still passes. |
+| Manual-add cap of 15 vs. the approve cap of 30 | **Keep both as written.** `addCompetitor` keeps `MAX_COMPETITOR_HANDLES = 15`, counting all handles. `approve_suggestion` refuses at 30 total. |
+
+## 2. What changed, by step
+
+**Step 1: Meta client (A).**
+- Business Discovery's `MEDIA_FIELDS` now include `view_count` and `media_product_type`. Both are optional in zod, and `MetaMedia.viewCount` / `mediaProductType` are null when absent (never 0).
+- `mediaFamilyOf()`: REEL for `media_product_type == REELS`, or for a VIDEO with no product type. Everything else is IMAGE (a FEED video included, per the plan).
+- **Deviation to review:** hashtag `top_media` keeps its old field list (`HASHTAG_MEDIA_FIELDS`). The plan says the hashtag path runs unchanged, and the two new fields are Business Discovery's; I could not confirm `top_media` accepts them.
+
+**Step 2: age-fair score (B), in `ranking.pure.ts`.**
+- `ageFairOutlier(post, accountPosts, now, { followersCount })` follows rules 1–6 as written:
+  - too_new under 6h;
+  - mature pool: ≥ 7 days, same family, the post itself excluded;
+  - Reels on views with ≥ 5 mature Reels that have views, else engagement against all mature Reels;
+  - images on likes + comments, or comments only when the account hides likes anywhere;
+  - too_little_history under 5;
+  - `viewRate` only when views and followers both exist.
+- `competitorOutlier`, `hashtagVelocityScore` and `mergeTopSignals` are kept.
+- **Shipped pipeline** (`rankShippedSignals`, and `TrendScoutService.rankShipped`): score → keep ≥ 2.0 → tag only those → relevance filter → rank by multiple × relevance. On a tie, a captioned post ranks above a `relevanceUnknown` one. Top 15 are selected. The kept list is stored (it used to be every candidate); the selected ones go to the Strategist.
+- **Accounts note:** `unscoredFamilies` + `accountsFooter` produce e.g. `Accounts: @x: images not scored, too little history.` It reaches the batch plan through `BatchPlan.stage1.unscored`, and next-post through `brief.source.unscored` and the handoff. A reused Scout run shows the last fresh run's list (`marketing_system_state` key `scout.unscored.<brandId>`).
+
+**Step 3: hashtags off by default (C).**
+- New `Brand.hashtagSearchEnabled` (default false). Off means **zero** Hashtag Search calls and no hashtag budget: the hourly reservation counts only competitors.
+- It is settable with `PATCH /brands/:id/marketing { hashtagSearchEnabled }`; a non-boolean is 400. Settings return it.
+
+**Step 4: tagger + relevance on the cheap model (D, F).**
+- **New env `AI_TAGGING_MODEL`**, default `claude-haiku-4-5-20251001`, documented in `.env.example`. Calls carry a per-call `model` through `AiService`; the Strategist and Writer still use `AI_MODEL`.
+- **`AgentRun.model`:** the Scout, Analyst and Feedback runs record the model the tagger reports, and their token usage. The stages now pass their `RunHandle` down.
+- **`AnthropicProvider`:** honours `input.model`, and omits `output_config.effort` for models that reject it (Haiku 4.5 returns a 400 on `effort`; checked against the Claude API reference). The client is injectable for tests.
+- **`PostTaggerService`** replaces the Jev-backed `PostTagger`:
+  - One structured call per batch of ≤ 25 captions. The prompt is in `prompts/tagger.prompt.ts`, and the schema is `TaggerOutputSchema`.
+  - Each item is checked against the brand's pillars + `other` and a 0..1 relevance. Invalid items are retried once as a mini-batch, then become `other` / 0.5.
+  - A failed call is retried once; the second failure throws `TaggingFailedError`, and the stage fails per the failure table.
+  - Captions under 5 words (after removing emoji, @handles and #tags) are **not sent at all**: relevance 0.5, `relevanceUnknown`.
+  - `TagCache` is read before tagging and written after. It holds labels only, and pillar changes invalidate it through the key.
+  - Known media formats are passed as `known_format` and win over the model's.
+  - Long captions are cut to 1000 characters (opening + close).
+  - No embeddings are used.
+- **Relevance filter:** a signal is dropped when `topic_pillar == other` and relevance < 0.3.
+- The Analyst tags the brand's own posts through the same service, with cache key `postos:<variantId>`.
+
+**Step 5: gate brand check (F, I).**
+- `GateService` makes one structured call per draft on `AI_TAGGING_MODEL`, with the prompt in `prompts/brand-check.prompt.ts`.
+- The model returns a per-variant PASS / REVISE(reason) / REJECT(reason), and `combineBrandCheck` takes the worst.
+- Model unavailable (provider errors, schema mismatch) or an answer missing a variant → `skipped`, never `passed`.
+- The gate's AgentRun records the model and tokens.
+- **Deleted:** `src/clients/decision/` (`decision.client.ts`), its `ClientsModule` wiring, and `DECISION_BASE_URL` / `DECISION_API_KEY` / `DECISION_MODEL` from env validation, config and `.env.example`. `deploy/README.md` now says the old SSM parameter is no longer read.
+
+**Step 6: `jevCheck` → `brandCheck` (I).**
+- On the wire: `postos-api.types.ts`, `briefs.pure.ts`, `gate.pure.ts` and handoff.
+- The fake post-agent and `post-agent-rules.ts` now refuse `jevCheck` as an unknown field. The driver gained `DraftView.brandCheck`; harness and `docs/postos-service-api.md` updated.
+- Prisma here: `PostBrief.brandCheck @map("jevCheck")` and enum `BrandCheckStatus @@map("JevCheckStatus")`. This is the same column and generates no SQL.
+- `SCOUT_DECISION_CONCURRENCY` became `SCOUT_TAGGING_CONCURRENCY`, so the acceptance grep for `DECISION_` stays empty.
+
+**Step 7: suggested competitors (E).**
+- **`SuggestedCompetitorService` (scan):** each Scout run parses `@handles` from competitor captions of posts in the last 30 days, in memory. It skips email addresses, the brand's own handles (its SocialAccount handles) and tracked competitors.
+- **Upserts:** QUEUED rows; `mentionCount` is incremented and `distinctCompetitors` takes the max over the 30-day window.
+- **Promotion:** at ≥ 2 distinct competitors, highest count first, while fewer than 5 are SUGGESTED. Each promotion is validated with one Business Discovery call through `MetaCallThrottle`. Personal or not-found → INVALID with `recheckAfter` +30 days. A spent budget leaves the handle QUEUED.
+- **Chat:** `3 accounts your competitors keep tagging: @a, @b, @c. Add them?` (kind `competitor_suggestions`).
+- **New master-agent tools** (also in the master prompt):
+  - `approve_suggestion(username)` creates a `CompetitorHandle` with `source = SUGGESTED` and sets APPROVED. At 30 tracked accounts it is refused with exactly "You're tracking 30 accounts; remove one to add @x", and the handle stays SUGGESTED.
+  - `dismiss_suggestion(username)` sets DISMISSED, and the handle is never suggested again.
+
+**Step 8: snapshots (G).**
+- Every fresh Scout run, on both paths, writes one `CompetitorMediaSnapshot` per fetched competitor media (`SignalStore.saveSnapshots`): counts, family and age only.
+- **Cleanup:** `SignalStore.deleteCreatedBefore` drops signals, snapshots and `TagCache` rows older than 90 days.
+- **Removal:** removing a competitor or brand deletes its snapshots through the database cascade; the E2E checks this on Postgres.
+- Nothing reads the snapshots; a test guards that only `signal-store.service.ts` touches the model, and only to write and delete.
+
+**Step 9: own post at 24h (H).**
+- **Watch job snapshot:** the job now reads the published posts *before* applying the pile-up guard. It writes an `OwnPostSnapshot` (views, likes + comments, `ageHours`) the first time a variant is seen at ≥ 24h **with analytics**. That happens before NEXT_POST is enqueued, and also when the guard skips. The unique variant id prevents duplicates.
+- **Analyst comparison:** `PerformanceAnalystService` compares the focus post's snapshot with the median of the same account's earlier snapshots of the same family (`compareAt24h`). With fewer than 5 earlier snapshots it uses the lifetime path, labelled "early data", and the Strategist's focus line says which.
+- `views` now comes through `toPostStats`.
+- No post-agent change.
+
+**Step 10: TODOS.md.**
+- The Jev / Meta-terms item is rewritten to the plan's wording.
+- The P2 "Scout v1.1: same-age baselines" item is added with the plan's text.
+- The eval re-record item now also names the tagger and brand-check recordings.
+
+**Data model.** One new additive migration, `prisma/migrations/20261007000000_scout_v2/migration.sql`; no existing migration was edited.
+- New columns: `TrendSignal` (`viewCount`, `mediaProductType`, `viewRate`, `relevance`, `relevanceUnknown`), `Brand.hashtagSearchEnabled`, `CompetitorHandle.source`.
+- New tables: `SuggestedCompetitor`, `CompetitorMediaSnapshot`, `OwnPostSnapshot`, `TagCache`.
+- New enums: `SuggestedCompetitorStatus`, `MediaFamily`.
+- Every foreign key to the brand (and the snapshot's to its competitor) is `ON DELETE CASCADE`.
+- There are no caption, text-body, embedding or vector columns; a test checks the migration.
+
+## 3. Files changed
+
+**New (source):**
+- `prisma/migrations/20261007000000_scout_v2/migration.sql`
+- `src/marketing-loop/tagging.pure.ts`, `suggestions.pure.ts`, `own24h.pure.ts`
+- `src/marketing-loop/prompts/tagger.prompt.ts`, `prompts/brand-check.prompt.ts`
+- `src/marketing-loop/services/suggested-competitor.service.ts`
+
+**Modified (source):**
+- `.env.example`, `deploy/README.md`, `docs/postos-service-api.md`, `TODOS.md`, `prisma/schema.prisma`
+- `src/agents/master/master.prompt.ts`
+- `src/ai/interfaces/ai-provider.interface.ts`
+- `src/ai/providers/anthropic.provider.ts`, `mock.provider.ts`, `mock-marketing.fixtures.ts`
+- `src/clients/clients.module.ts`, `meta/meta-graph.client.ts`, `postos/postos-api.types.ts`
+- `src/config/configuration.ts`, `env.validation.ts`
+- `src/marketing-loop/`:
+  - `agents/`: `gate.service.ts`, `handoff.service.ts`, `performance-analyst.service.ts`, `post-tagger.service.ts` (rewritten), `trend-scout.service.ts`
+  - `briefs.pure.ts`, `dto/marketing.dto.ts`, `gate.pure.ts`, `labels.ts`, `marketing-loop.module.ts`, `marketing.constants.ts`, `marketing.schemas.ts`, `ranking.pure.ts`, `stage1.pure.ts`, `stage1.runner.ts`
+  - `jobs/`: `batch-plan.job.ts`, `job-text.ts`, `maintenance.jobs.ts`, `next-post.job.ts`, `watch.job.ts`, `write.job.ts`
+  - `prompts/strategist.prompt.ts` (focus lines only, per the ruling)
+  - `services/`: `batch-plan.service.ts`, `brief.service.ts`, `marketing-brand.service.ts`, `marketing-chat.service.ts`, `signal-store.service.ts`, `system-state.service.ts`
+  - `tools/marketing-loop.tools.ts`
+
+**New (tests):**
+- `test/unit/`: `marketing-scout-v2.spec.ts` (11), `marketing-tagger.spec.ts` (16), `marketing-brand-check.spec.ts` (4), `marketing-suggestions.spec.ts` (11), `marketing-own-24h.spec.ts` (8), `marketing-cost.spec.ts` (3)
+- `test/eval/`: `scout-eval-harness.ts`, `tagger-eval.spec.ts` (8), `brand-check-eval.spec.ts` (7)
+- `test/eval/tagger/{fixtures,recordings}/` (2 + 2 JSON) and `test/eval/brand-check/{fixtures,recordings}/` (5 + 5 JSON)
+
+**Modified (tests):**
+- `test/e2e/marketing-loop.e2e.ts`
+- `test/eval/eval-harness.ts`, `live.eval.ts`
+- `test/support/`: `fake-post-agent.ts`, `fake-prisma.ts`, `marketing-fakes.ts`, `marketing-harness.ts`, `post-agent-driver.ts`
+- `test/unit/`: `marketing-agents`, `-clients`, `-controller`, `-failure-table`, `-gate`, `-handoff`, `-loop-flow`, `-postos-client`, `-ranking`, `-write`, and `master.agent` (all `.spec.ts`)
+
+**Test changes worth reading:**
+- **Fake media:** `fakeMedia` now gives three viral posts by default (`DEFAULT_VIRAL = [1, 4, 9]`, 6× likes), so the shipped pipeline has outliers to find. Captions are unchanged.
+- **FakeAi:** reports the model the call asked for, and sizes usage from the prompt and answer (about 4 characters a token) so the cost tests read real numbers.
+- **E2E `trendSignal.count > 15`:** this assertion described v1, which stored every candidate. With hashtags off it is replaced by: every stored signal is COMPETITOR and ≥ 2×, relevance is set, there are no hashtag calls, and the tag cache is filled. The E2E also now checks `brandCheck: passed` on every draft, the 24h `OwnPostSnapshot`, and the snapshot cascade.
+- **`toPostStats`:** 5 exact-output tests gained the new `views` key.
+
+## 4. Commands and results (final state)
+
+Environment used for the checks:
+- Node 22, `corepack pnpm@11`.
+- Finch containers already running from the previous round: `postos-mkt-pg` on 55432, `postos-pa-pg` on 55433, Redis on 56379.
+- `/tmp/pa-test-env.sh` (post-agent test env; not a dotenv file).
+- No `.env` file was read or created.
+
+| Command | Result |
+|---|---|
+| `npx tsc --noEmit -p tsconfig.json` | exit 0 |
+| `corepack pnpm@11 lint` (`--max-warnings 0`) | exit 0, no problems |
+| `corepack pnpm@11 test` | 46 suites, **681 passed** (592 before this round; 12 retired cases, 101 new) |
+| `E2E_DATABASE_URL=…55432/postos_e2e corepack pnpm@11 test:e2e` (fake post-agent) | **2/2 passed** |
+| Same, with `E2E_POSTOS_CONTROL_URL=http://127.0.0.1:4301` (real post-agent harness, stopped with `curl -X POST …/shutdown`) | **2/2 passed** (run after Step 6, and again as the final acceptance run); no `pk_` key in either log |
+| `grep -rn "jevCheck\|DecisionClient\|DECISION_" src` | no matches |
+| Measured cost (from AgentRun tokens, Haiku 4.5 at $1 / $5 per MTok) | Scout tagging, worst case (30 competitors, every outlier caption at the 1000-character clip): **$0.0387** per run (25,687 in / 2,606 out). A daily rerun on the same posts: $0 (cache). Brand check on a three-variant draft near the caption limits: **$0.0018** (1,634 in / 42 out). |
+| `pnpm eval:live` | **not run**: no `AI_API_KEY` here, and `.env` may not be read. Left for the owner (TODOS P1). |
+| post-agent (Step 6) | typecheck/lint 0, 806 unit, 200 e2e, `openapi:check` up to date; see its HANDOFF |
+
+## 5. Acceptance (section 6)
+
+| # | Item | Result | Evidence |
+|---|---|---|---|
+| 1 | marketing: tsc, lint, test, both E2E flows (fake + real post-agent) green | **PASS** | Section 4: tsc and lint exit 0; 681 tests; E2E 2/2 fake and 2/2 real (per-post loop and batch of 3), with `brandCheck` asserted on the wire |
+| 2 | post-agent: typecheck, lint, test, test:e2e, openapi:check green | **PASS** | 806 unit, 200 e2e, `openapi.json is up to date` (`../post-agent/HANDOFF.md`) |
+| 3 | `jevCheck\|DecisionClient\|DECISION_` greps empty | **PASS** | marketing `src`: no matches. post-agent `apps/api/src`: no matches outside `src/generated/`, the gitignored generated Prisma client that carries the `@map("jevCheck")` column name. In `schema.prisma` only the allowed `@map("jevCheck")` / `@@map("JevCheck")` remain. |
+| 4 | No captions or embeddings stored anywhere new | **PASS** | The migration adds only counts, labels, ids, handles, `mediaProductType` and `source`. Its only TEXT columns are `mediaId` ×2, `mediaProductType`, `postosVariantId`, `source` and `username`, with no caption, embedding or vector (test in `marketing-scout-v2.spec.ts`). Captions live only in memory and in the tagging request. |
+| 5 | HANDOFF.md in each folder, zips without node_modules, dist, coverage, .env* (keep .env.example) | **PASS** | This file and `../post-agent/HANDOFF.md`; zips in `~/Desktop/postos/` (section 8) |
+
+## 6. Unfinished items, decisions to review, and why
+
+1. **Eval recordings are hand-written seeds.** The 2 tagger and 5 brand-check recordings were written to the schema by hand, like the 10 existing Strategist/Writer ones. There was no key to run `pnpm eval:live`, which now also re-records these on `AI_TAGGING_MODEL`. Until then the evals prove the checks work, not that the prompts do (TODOS P1). The Strategist focus lines changed (approved), so re-run the Strategist eval too.
+2. **Breaking rename on post-agent's API.** `jevCheck` → `brandCheck` is a field rename on `/api/v1/service/...` drafts and on the post DTOs, done in place rather than as a new API version, as the plan says (the frontend does not read it). Both sides have to deploy together. An old marketing agent sending `jevCheck` now gets 400 VALIDATION_FAILED.
+3. **Interpretations, flagged:**
+   - Hashtag `top_media` fields are unchanged (Step 1).
+   - Short captions are not sent to the model at all, so their hook and CTA labels are the fallback `story` / `none`.
+   - An item that is still invalid after its retry is `other` / 0.5 with `relevanceUnknown: false`, as the plan says; only short captions are "unknown".
+   - The relevance-filtered signals are not stored.
+   - Suggested-competitor `mentionCount` grows every run that sees a mention, so a post re-read daily counts again; it is used only for the "highest count first" order.
+   - The brand's own handle comes from its SocialAccount handles; post-agent reports no Instagram username.
+4. **24h snapshots, edge cases.**
+   - A snapshot is written only once post-agent has analytics for the variant: zero counts before the first sync would poison the baseline.
+   - Right after a brand links, its posts from the last 7 days get first-sight snapshots older than 24h; their `ageHours` records it, but the comparison does not filter by age.
+   - The comparison uses the same post-agent account's earlier snapshots only, as the lifetime path does. For a multi-platform brand, a pool across accounts would mix platforms.
+5. **Caps.** Per the ruling, manual add still refuses at 15 handles counted across both sources. So after approving suggestions up to 15+, adding by hand is refused while approving still works up to 30.
+6. **Model list for `effort`.** `acceptsEffort` keeps a short denylist (Haiku, Sonnet 4/4.5, Opus 4/4.1, Claude 3). If `AI_TAGGING_MODEL` changes to another model without effort support, extend it.
+7. **Costs are estimated, not billed.** FakeAi counts about 4 characters per token, and the real tokenizer may differ by ±20%. The worst-case Scout run still has room under $0.05. A REVISE costs a second brand-check call for that draft (about $0.004 at the measured size).
+8. **Retention.** `SuggestedCompetitor` (handles only) and `OwnPostSnapshot` (the brand's own data) have no 90-day cleanup; the plan asks it only for the snapshots and `TagCache`. Both go with the brand.
+9. **Local environment changes.** None outside this folder and post-agent except the disposable test databases. The marketing `postos_e2e` database got the new migration through the E2E's `migrate deploy`. In post-agent's local database (55433), one previously pending migration (`20261001115607_add_threads_bluesky_mastodon`, additive) was applied so its baseline tests could run. `npx tsc` left `dist/tsconfig.tsbuildinfo` (gitignored, not zipped).
+10. **Still open from earlier rounds:** see the appendix, section 6: the Strategist system-prompt line on `proposeSchedule`, multi-platform Instagram windows, the master agent's `create_post_draft`, member-removal revocation, leftover publisher schema, and `Dockerfile.lambda`'s `npm ci`.
+
+## 7. How to verify
+
+1. `corepack pnpm@11 install --frozen-lockfile`, then `DATABASE_URL=postgresql://x@localhost:1/x npx prisma generate`.
+2. Static checks and tests: `npx tsc --noEmit -p tsconfig.json`, then `corepack pnpm@11 lint`, then `corepack pnpm@11 test`.
+3. E2E with the fake post-agent: `E2E_DATABASE_URL=postgresql://postos:postos@localhost:55432/postos_e2e corepack pnpm@11 test:e2e`. The database must be disposable and named `*e2e*`.
+4. E2E with the real post-agent, as `deploy/README.md` "Cross-repo E2E" describes:
+   - Start the harness in `../post-agent/apps/api` with `pnpm exec vitest run --config ./vitest.config.marketing-e2e.ts`.
+   - Wait for `MARKETING_E2E_READY`, then run step 3 with `E2E_POSTOS_CONTROL_URL=http://127.0.0.1:4301`.
+   - Stop the harness with `curl -X POST http://127.0.0.1:4301/shutdown`.
+5. Evals against the real model (owner): `AI_PROVIDER=anthropic AI_API_KEY=… pnpm eval:live`. Review the recording diffs before committing them.
+
+## 8. Zips
+
+- `~/Desktop/postos/postos-marketting-scout-v2.zip`
+- `~/Desktop/postos/post-agent-scout-v2.zip`
+
+Both leave out `node_modules`, `dist`, `coverage`, every `.env*` except `.env.example` (and post-agent's `env.example`), and the gitignored `*.tsbuildinfo` build caches. post-agent's zip also leaves out the gitignored generated Prisma client (`apps/api/src/generated/`); `prisma generate` rebuilds it.
+
+---
+
+# Appendix: the previous handoff (marketing loop, P1–P6), kept for reference
+
+## HANDOFF: marketing-agent, 2026-10-07 (previous round)
 
 The PostOS marketing agent is built to `docs/BUILD_PLAN.md`; `docs/designs/marketing-agent-loop.md` has the reasoning. This folder is not a git repo and nothing was committed. The owner reviews and commits everything, in both folders.
 

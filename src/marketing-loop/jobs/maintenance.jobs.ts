@@ -68,9 +68,9 @@ export class RefreshJob {
 
     try {
       const scout = await this.recorder.track(
-        { brandId: brand.id, agentType: 'marketing.scout', model: 'jev', input: { refresh: true } },
-        async () => {
-          const result = await this.scout.run(brand, { reuseWithinMs: 0 });
+        { brandId: brand.id, agentType: 'marketing.scout', input: { refresh: true } },
+        async (run) => {
+          const result = await this.scout.run(brand, { reuseWithinMs: 0, run });
           if (result.status === 'failed') throw new Error(`Scout refresh failed: ${result.error}`);
           return result;
         },
@@ -81,8 +81,8 @@ export class RefreshJob {
       }
 
       const feedback = await this.recorder.track(
-        { brandId: brand.id, agentType: 'marketing.feedback', model: 'jev', input: {} },
-        () => this.analyst.refresh(brand),
+        { brandId: brand.id, agentType: 'marketing.feedback', input: {} },
+        (run) => this.analyst.refresh(brand, { run }),
         (result) => ({
           measured: result.measured,
           coldStart: result.liftTable.coldStart,
@@ -168,8 +168,9 @@ export class TokenCheckJob {
 }
 
 /**
- * MARKETING_RETENTION (daily): TrendSignals go after 90 days (Meta Platform
- * Data), stale throttle rows go, and plans left waiting 7 days expire.
+ * MARKETING_RETENTION (daily): TrendSignals, competitor media snapshots and
+ * the tag cache go after 90 days (Meta Platform Data), stale throttle rows go,
+ * and plans left waiting 7 days expire.
  */
 @Injectable()
 export class RetentionJob {
@@ -182,11 +183,13 @@ export class RetentionJob {
 
   async handle(_job: MarketingJobOf<'MARKETING_RETENTION'>): Promise<unknown> {
     const now = this.clock.now().getTime();
-    const signals = await this.signals.deleteCreatedBefore(new Date(now - SIGNAL_RETENTION_MS));
+    const { signals, snapshots, tagCache } = await this.signals.deleteCreatedBefore(
+      new Date(now - SIGNAL_RETENTION_MS),
+    );
     const { count: reservations } = await this.prisma.metaCallReservation.deleteMany({
       where: { reservedAt: { lt: new Date(now - 86_400_000) } },
     });
     const plans = await this.plans.expireStale();
-    return { signals, reservations, plans };
+    return { signals, snapshots, tagCache, reservations, plans };
   }
 }

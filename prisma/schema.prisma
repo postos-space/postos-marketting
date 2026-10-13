@@ -17,6 +17,8 @@ datasource db {
 
 // ─────────────────────────────────────────────────────────────── enums ──────
 
+/// Every platform post-agent supports, so its data always parses here. Which of them the
+/// Writer targets is decided in marketing.schemas.ts (PUBLISHABLE_FORMATS).
 enum Platform {
   INSTAGRAM
   FACEBOOK
@@ -25,6 +27,10 @@ enum Platform {
   TIKTOK
   YOUTUBE
   THREADS
+  BLUESKY
+  MASTODON
+  PINTEREST
+  DRIBBBLE
 }
 
 enum ContentType {
@@ -229,11 +235,33 @@ enum ImageSource {
   USER_UPLOAD
 }
 
-/// Shown to the approver in post-agent as `jevCheck: passed | skipped`.
-enum JevCheckStatus {
+/// Shown to the approver in post-agent as `brandCheck: passed | skipped`.
+/// Renamed from JevCheckStatus; the database type keeps its old name.
+enum BrandCheckStatus {
   PENDING
   PASSED
   SKIPPED
+
+  @@map("JevCheckStatus")
+}
+
+/// A competitor @mention on its way to becoming a suggested competitor.
+enum SuggestedCompetitorStatus {
+  /// Mentioned, not (yet) by enough distinct competitors.
+  QUEUED
+  /// Validated and shown in chat; waiting for approve or dismiss.
+  SUGGESTED
+  APPROVED
+  /// Never suggested again.
+  DISMISSED
+  /// Personal or not found; skipped until `recheckAfter`.
+  INVALID
+}
+
+/// REEL when Meta's media_product_type is REELS (or a VIDEO without one); everything else is IMAGE.
+enum MediaFamily {
+  REEL
+  IMAGE
 }
 
 /// Shown to the approver as `originality: checked | unchecked`.
@@ -303,11 +331,14 @@ model Brand {
   /// for that client lives in SSM, keyed by brand id — never in this table.
   postosWorkspaceId String?
   postosClientId    String?
-  /// The brand's content pillars (a JSON array of names). Jev tags topics
-  /// against these plus "other".
+  /// The brand's content pillars (a JSON array of names). The tagger labels
+  /// topics against these plus "other".
   currentPillarSet  Json    @default("[]")
   /// Bumped whenever the pillars change; lift is only computed within one.
   pillarSetVersion  Int     @default(1)
+  /// Hashtag Search is off by default: hashtags do not carry the niche. Off,
+  /// the Scout makes no Hashtag Search call and uses no hashtag budget.
+  hashtagSearchEnabled Boolean @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -333,6 +364,11 @@ model Brand {
   analyzedPosts     AnalyzedPost[]
   batchPlans        BatchPlan[]
   postBriefs        PostBrief[]
+
+  suggestedCompetitors     SuggestedCompetitor[]
+  competitorMediaSnapshots CompetitorMediaSnapshot[]
+  ownPostSnapshots         OwnPostSnapshot[]
+  tagCache                 TagCache[]
 
   @@index([ownerId])
   @@map("brands")
@@ -910,11 +946,14 @@ model CompetitorHandle {
   username       String
   followersCount Int?
   validatedAt    DateTime
+  /// MANUAL (added by the user) or SUGGESTED (an approved suggested competitor).
+  source         String   @default("MANUAL")
   createdAt      DateTime @default(now())
 
-  brand   Brand         @relation(fields: [brandId], references: [id], onDelete: Cascade)
-  /// Removing a competitor deletes its signals immediately (Meta Platform Data).
-  signals TrendSignal[]
+  brand     Brand                     @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  /// Removing a competitor deletes its signals and snapshots immediately (Meta Platform Data).
+  signals   TrendSignal[]
+  snapshots CompetitorMediaSnapshot[]
 
   @@unique([brandId, username])
   @@map("competitor_handles")
@@ -974,9 +1013,18 @@ model TrendSignal {
   handle             String?
   hashtag            String?
   mediaType          String
+  /// Meta's media_product_type (REELS, FEED, …), when Business Discovery sent one.
+  mediaProductType   String?
   likeCount          Int?
   commentsCount      Int          @default(0)
+  viewCount          Int?
   followersCount     Int?
+  /// viewCount ÷ followersCount, when both exist.
+  viewRate           Float?
+  /// 0..1 from the tagger: how well the post fits the brand's pillars and description.
+  relevance          Float?
+  /// The caption was too short to judge, so relevance is the neutral 0.5.
+  relevanceUnknown   Boolean      @default(false)
   postedAt           DateTime
   /// { format, hook_type, cta_type, topic_pillar }
   labels             Json         @default("{}")
@@ -1091,7 +1139,7 @@ model PostBrief {
   postosMediaId        String?
   postosMediaKey       String?
   postosPostId         String?
-  jevCheck             JevCheckStatus    @default(PENDING)
+  brandCheck           BrandCheckStatus  @default(PENDING) @map("jevCheck")
   originality          OriginalityStatus @default(PENDING)
   contentId            String?           @unique @db.Uuid
   /// NEXT_POST only: the published post this brief follows up.
@@ -1135,4 +1183,95 @@ model MarketingSystemState {
   updatedAt DateTime @updatedAt
 
   @@map("marketing_system_state")
+}
+
+// ─────────────────────────────────────────────────────────── Scout v2 ───────
+//
+// docs/SCOUT_V2_BUILD_PLAN.md §3. Handles, counts and derived labels only:
+// no caption and no embedding is stored in any of these.
+
+/// An account competitors keep @mentioning. Only the handle is stored, never
+/// the caption it came from. Promoted to SUGGESTED once 2 distinct competitors
+/// mention it within 30 days (at most 5 SUGGESTED at a time).
+model SuggestedCompetitor {
+  id                  String                    @id @default(uuid()) @db.Uuid
+  brandId             String                    @db.Uuid
+  /// Instagram username, lowercase, without "@".
+  username            String
+  mentionCount        Int                       @default(0)
+  /// Distinct competitors that mentioned it in their posts of the last 30 days.
+  distinctCompetitors Int                       @default(0)
+  status              SuggestedCompetitorStatus @default(QUEUED)
+  firstSeenAt         DateTime
+  lastSeenAt          DateTime
+  /// INVALID only: not validated again before this.
+  recheckAfter        DateTime?
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, username])
+  @@index([brandId, status])
+  @@map("suggested_competitors")
+}
+
+/// One competitor media as one Scout run saw it: counts only. Kept for the
+/// same-age baselines of a later version; nothing reads these yet. Deleted
+/// after 90 days, and at once when the competitor or brand goes.
+model CompetitorMediaSnapshot {
+  id                 String      @id @default(uuid()) @db.Uuid
+  brandId            String      @db.Uuid
+  competitorHandleId String      @db.Uuid
+  mediaId            String
+  mediaFamily        MediaFamily
+  ageHours           Float
+  viewCount          Int?
+  /// likes + comments (comments only when the account hides likes).
+  engagement         Int
+  capturedAt         DateTime    @default(now())
+
+  brand            Brand            @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  competitorHandle CompetitorHandle @relation(fields: [competitorHandleId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, competitorHandleId, capturedAt])
+  @@index([capturedAt])
+  @@map("competitor_media_snapshots")
+}
+
+/// The brand's own post the first time the watch job sees it at 24 hours or
+/// older: post-agent keeps one analytics row per post per day, so the 24-hour
+/// value is recorded here. One row per post-agent variant.
+model OwnPostSnapshot {
+  id              String      @id @default(uuid()) @db.Uuid
+  brandId         String      @db.Uuid
+  postosVariantId String      @unique
+  mediaFamily     MediaFamily
+  views           Int?
+  /// likes + comments.
+  engagement      Int
+  ageHours        Float
+  capturedAt      DateTime    @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@index([brandId, mediaFamily, capturedAt])
+  @@map("own_post_snapshots")
+}
+
+/// The tagger's derived labels for one media under one pillar set, so daily
+/// Scout runs only tag new media. Never the caption. Deleted after 90 days.
+model TagCache {
+  brandId          String   @db.Uuid
+  mediaId          String
+  pillarSetVersion Int
+  /// { format, hook_type, cta_type, topic_pillar }
+  labels           Json
+  relevance        Float
+  relevanceUnknown Boolean  @default(false)
+  createdAt        DateTime @default(now())
+
+  brand Brand @relation(fields: [brandId], references: [id], onDelete: Cascade)
+
+  @@unique([brandId, mediaId, pillarSetVersion])
+  @@index([createdAt])
+  @@map("tag_cache")
 }

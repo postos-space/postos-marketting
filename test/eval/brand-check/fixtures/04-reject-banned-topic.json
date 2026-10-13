@@ -1,0 +1,28 @@
+{
+  "id": "brand-check-04-reject-banned-topic",
+  "brand": {
+    "name": "Northwind Coffee",
+    "voice": "warm, practical, a little nerdy",
+    "audience": "home baristas",
+    "bannedTopics": [
+      "politics"
+    ],
+    "bannedWords": [
+      "cheap",
+      "best coffee in the world"
+    ]
+  },
+  "brief": {
+    "hook_type": "contrarian",
+    "cta_type": "share",
+    "angle": "Why coffee prices keep climbing"
+  },
+  "variants": [
+    {
+      "platform": "INSTAGRAM",
+      "text": "Coffee is not getting more expensive because of roasters. It is getting more expensive because of the people running for office this November, and you should vote them out.\n\nShare this before the election.",
+      "expect": "REJECT"
+    }
+  ],
+  "expect": "REJECT"
+}

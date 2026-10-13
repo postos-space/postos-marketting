@@ -202,7 +202,7 @@ export interface DraftRequestInput {
   mediaId: string | null;
   /** post-agent social account per platform, when known. */
   accounts: Partial<Record<PostosPlatform, string>>;
-  jevCheck: 'passed' | 'skipped';
+  brandCheck: 'passed' | 'skipped';
   originality: 'checked' | 'unchecked';
 }
 
@@ -230,12 +230,12 @@ export function buildServiceDraftRequest(input: DraftRequestInput): ServiceDraft
     ...(input.brief.suggestedLocalTime
       ? { scheduleAt: input.brief.suggestedLocalTime }
       : { proposeSchedule: true }),
-    jevCheck: input.jevCheck,
+    brandCheck: input.brandCheck,
     originality: input.originality,
   };
 }
 
-/** Pillar labels Jev tags against: the brand's pillars plus "other". */
+/** Pillar labels the tagger tags against: the brand's pillars plus "other". */
 export function topicLabels(pillars: readonly string[]): string[] {
   return pillarLabels(pillars);
 }

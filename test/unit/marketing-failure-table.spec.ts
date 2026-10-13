@@ -1,8 +1,14 @@
 import { MetaUnavailableError } from '../../src/clients/meta/meta-graph.client.js';
 import { StrategistOutputError } from '../../src/marketing-loop/agents/strategist.agent.js';
 import { PlanningAbortedError } from '../../src/marketing-loop/jobs/job-errors.js';
-import { STRATEGIST_SCHEMA_NAME, WRITER_SCHEMA_NAME } from '../../src/marketing-loop/marketing.schemas.js';
-import { mockStrategistFixture } from '../../src/ai/providers/mock-marketing.fixtures.js';
+import { UpstreamUnavailableError } from '../../src/common/errors/app.errors.js';
+import {
+  BRAND_CHECK_SCHEMA_NAME,
+  STRATEGIST_SCHEMA_NAME,
+  TAGGER_SCHEMA_NAME,
+  WRITER_SCHEMA_NAME,
+} from '../../src/marketing-loop/marketing.schemas.js';
+import { mockStrategistFixture, mockTaggerFixture } from '../../src/ai/providers/mock-marketing.fixtures.js';
 import { decideStage1 } from '../../src/marketing-loop/stage1.pure.js';
 import { PermanentJobError } from '../../src/queues/queue.constants.js';
 import { createMarketingHarness, type MarketingHarness } from '../support/marketing-harness.js';
@@ -186,28 +192,30 @@ describe('failure table, end to end', () => {
     expect(h.messages(brand.id).some((message) => message.marketing?.kind === 'next_post_failed')).toBe(true);
   });
 
-  it('Jev down → the Scout and Analyst stages count as failed; the gate continues with jevCheck: skipped', async () => {
+  it('Tagging model down → the Scout and Analyst stages count as failed; the gate continues with brandCheck: skipped', async () => {
     const h = createMarketingHarness();
     const { brand } = h.seedBrand();
     // Signals and a lift table from before the outage.
     await h.services.scout.run(await h.services.brands.load(brand.id), { reuseWithinMs: 0 });
     h.clock.advance(8 * DAY);
     const job = await analyzedPost(h, brand.id);
-    h.jev.down = true;
+    // A fresh pillar set, so the tag cache cannot answer either.
+    await h.services.brands.update(brand.id, { pillars: ['brewing tips', 'origin stories'] });
+    h.ai.handlers[TAGGER_SCHEMA_NAME] = () => new UpstreamUnavailableError('anthropic', 'overloaded');
 
     // Both stages fail; stored signals exist, but per the table that is still "both fail".
     await expect(h.run(job, 1, 3)).rejects.toBeInstanceOf(PlanningAbortedError);
-    expect(agentRuns(h, 'marketing.scout').at(-1)?.status).toBe('FAILED');
+    expect(agentRuns(h, 'marketing.scout').at(-1)).toMatchObject({ status: 'FAILED', error: expect.stringMatching(/Tagging failed twice/) });
     expect(agentRuns(h, 'marketing.analyst').at(-1)?.status).toBe('FAILED');
     expect(h.db.table('postBrief')).toHaveLength(0);
 
-    // Jev back for planning, down again at the gate.
-    h.jev.down = false;
+    // The tagging model back for planning, down again at the gate's brand check.
+    h.ai.handlers[TAGGER_SCHEMA_NAME] = ({ prompt }) => mockTaggerFixture(prompt);
     await h.run(job);
-    h.jev.down = true;
+    h.ai.handlers[BRAND_CHECK_SCHEMA_NAME] = () => new UpstreamUnavailableError('anthropic', 'overloaded');
     await h.drain();
     const draft = h.postAgent.draftsAwaitingApproval()[0];
-    expect(draft.jevCheck).toBe('skipped');
+    expect(draft.brandCheck).toBe('skipped');
   });
 
   it('Meta hourly budget exhausted → stored signals under 14 days, degraded: scout_budget', async () => {
@@ -226,7 +234,7 @@ describe('failure table, end to end', () => {
 
   it('Hashtag budget exhausted → competitors only, with hashtags: skipped', async () => {
     const h = createMarketingHarness();
-    const { brand } = h.seedBrand({ hashtags: ['homebrew'] });
+    const { brand } = h.seedBrand({ hashtags: ['homebrew'], hashtagSearchEnabled: true });
     for (let i = 0; i < 30; i++) {
       h.db.insert('hashtagBudgetUse', { tag: `other${i}`, firstUsedAt: h.clock.now() });
     }

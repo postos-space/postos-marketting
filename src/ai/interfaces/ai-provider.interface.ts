@@ -5,14 +5,29 @@ import { z } from 'zod';
  * Nothing outside `src/ai/providers` may import a vendor SDK.
  */
 export interface GenerateTextInput {
+  /**
+   * The model for this call; defaults to the provider's configured AI_MODEL.
+   * The marketing loop's tagger and brand check pass AI_TAGGING_MODEL here.
+   */
+  model?: string;
   /** Stable, cacheable instructions. */
   system?: string;
   prompt: string;
+  /**
+   * Images the model looks at before the prompt (vision). Providers without
+   * vision ignore them; the prompt must still make sense on its own.
+   */
+  images?: readonly PromptImage[];
   maxTokens?: number;
   /** Depth/spend hint; providers map it to their own knob. */
   effort?: 'low' | 'medium' | 'high' | 'xhigh' | 'max';
   /** Label used only for tracing. */
   purpose?: string;
+}
+
+export interface PromptImage {
+  mediaType: 'image/jpeg' | 'image/png' | 'image/webp';
+  data: Buffer;
 }
 
 export interface GenerateTextResult {

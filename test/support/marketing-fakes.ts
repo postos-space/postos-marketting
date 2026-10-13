@@ -1,14 +1,6 @@
 import sharp from 'sharp';
 import type { z } from 'zod';
 import {
-  DecisionUnavailableError,
-  type DecisionAnswer,
-  type DecisionClient,
-  type DecisionQuestion,
-  type DecisionResult,
-  type DecisionState,
-} from '../../src/clients/decision/decision.client.js';
-import {
   MetaAccountNotFoundError,
   type BusinessDiscoveryResult,
   type MetaGraphApi,
@@ -17,11 +9,15 @@ import {
 } from '../../src/clients/meta/meta-graph.client.js';
 import type { Clock } from '../../src/common/clock/clock.js';
 import {
+  mockBrandCheckFixture,
   mockStrategistFixture,
+  mockTaggerFixture,
   mockWriterFixture,
 } from '../../src/ai/providers/mock-marketing.fixtures.js';
 import {
+  BRAND_CHECK_SCHEMA_NAME,
   STRATEGIST_SCHEMA_NAME,
+  TAGGER_SCHEMA_NAME,
   WRITER_SCHEMA_NAME,
 } from '../../src/marketing-loop/marketing.schemas.js';
 import type { QueuePublisher, PublishOptions } from '../../src/queues/queue.publisher.js';
@@ -38,65 +34,7 @@ import type {
   ImageGenerationProvider,
 } from '../../src/image/interfaces/image-provider.interface.js';
 
-/** Fakes for Jev, Meta, the LLM, storage, the image model and the queue. No network. */
-
-// ── Jev ────────────────────────────────────────────────────────────────────
-
-export class FakeJev implements DecisionClient {
-  readonly name = 'fake-jev';
-  down = false;
-  readonly calls: Array<{ state: DecisionState; questions: Record<string, DecisionQuestion> }> = [];
-  /** Per-question override; return undefined to use the default. */
-  override?: (key: string, question: DecisionQuestion, state: DecisionState) => DecisionAnswer | undefined;
-
-  async decide<Q extends Record<string, DecisionQuestion>>(state: DecisionState, questions: Q): Promise<DecisionResult<Q>> {
-    if (this.down) throw new DecisionUnavailableError('fake Jev is down');
-    this.calls.push({ state, questions });
-    const text = typeof state === 'string' ? state : JSON.stringify(state);
-    const answers: Record<string, DecisionAnswer> = {};
-    for (const [key, question] of Object.entries(questions)) {
-      answers[key] = this.override?.(key, question, state) ?? defaultAnswer(key, question, text);
-    }
-    return { answers: answers as DecisionResult<Q>['answers'], model: 'fake-jev-1', usage: { inputTokens: 40, outputTokens: 4 } };
-  }
-
-  async classify(text: string, labels: readonly string[] | Record<string, string | null>) {
-    const criteria: Record<string, string | null> = {};
-    if (Array.isArray(labels)) for (const label of labels as readonly string[]) criteria[label] = null;
-    else Object.assign(criteria, labels);
-    const { answers } = await this.decide(text, {
-      label: { type: 'choice' as const, instructions: '', criteria },
-    });
-    return { label: answers.label.choice, probability: 0.9 };
-  }
-
-  async score(text: string, question: string) {
-    const { answers } = await this.decide(text, {
-      score: { type: 'score', instructions: question, criteria: ['a', 'b', 'c', 'd', 'e'] },
-    });
-    return answers.score.score / 4;
-  }
-}
-
-function defaultAnswer(key: string, question: DecisionQuestion, text: string): DecisionAnswer {
-  if (question.type === 'choice') {
-    const options = Object.keys(question.criteria);
-    const lower = text.toLowerCase();
-    let choice = options[0];
-    if (key === 'hook_type') choice = /\?/.test(text) ? 'question' : /\d/.test(text) ? 'stat' : 'story';
-    if (key === 'cta_type') choice = /tell us|comment|reply/.test(lower) ? 'comment' : /save/.test(lower) ? 'save' : 'none';
-    if (key === 'topic_pillar') {
-      choice = options.find((option) => option !== 'other' && lower.includes(option.toLowerCase())) ?? 'other';
-    }
-    if (!options.includes(choice)) choice = options[0];
-    return { type: 'choice', choice, probabilities: { [choice]: 0.9 }, confidence: 0.8 };
-  }
-  if (question.type === 'score') {
-    return { type: 'score', score: 3, probabilities: {}, confidence: 0.8 };
-  }
-  const yes: Record<string, number> = { on_brand: 0.9, unsupported_claims: 0.05, banned_content: 0.02, follows_brief: 0.9 };
-  return { type: 'noul', noul: yes[key] ?? 0.5 };
-}
+/** Fakes for Meta, the LLM, storage, the image model and the queue. No network. */
 
 // ── Meta ───────────────────────────────────────────────────────────────────
 
@@ -105,20 +43,42 @@ const CAPTION_WORDS = [
   'design', 'habit', 'weekend', 'customer', 'founder', 'pricing', 'shipping', 'season', 'recipe', 'mistake',
 ];
 
-/** Distinct captions, so fingerprints do not collide by accident. */
+/**
+ * Posts that went viral in a default `fakeMedia` set: six times the likes of
+ * their neighbours, so the Scout's age-fair score (≥ 2× the account's mature
+ * median) finds them — two young posts (2 and 5 days old) and one mature one.
+ */
+export const DEFAULT_VIRAL = [1, 4, 9] as const;
+
+/** Distinct captions, so fingerprints do not collide by accident. Post `index` is `index + 1` days old. */
 export function fakeMedia(
   count: number,
-  options: { prefix: string; now: Date; likes?: (index: number) => number | null; mediaType?: string },
+  options: {
+    prefix: string;
+    now: Date;
+    likes?: (index: number) => number | null;
+    mediaType?: string;
+    /** Indices with 6× likes (default DEFAULT_VIRAL; [] for a flat account). Ignored when `likes` is given. */
+    viral?: readonly number[];
+    /** @handles appended to a post's caption, by index. */
+    mentions?: Record<number, string[]>;
+  },
 ): MetaMedia[] {
+  const viral = new Set(options.viral ?? DEFAULT_VIRAL);
   return Array.from({ length: count }, (_, index) => {
     const words = Array.from({ length: 12 }, (_, w) => CAPTION_WORDS[(index * 7 + w * 3 + options.prefix.length) % CAPTION_WORDS.length]);
+    const mentions = options.mentions?.[index]?.map((handle) => `@${handle}`).join(' ');
+    const mediaType = options.mediaType ?? (index % 3 === 0 ? 'CAROUSEL_ALBUM' : 'IMAGE');
+    const likes = 100 + index * 10;
     return {
       id: `${options.prefix}-${index}`,
-      caption: `${options.prefix} story ${index}: ${words.join(' ')} — what would you change?`,
-      likeCount: options.likes ? options.likes(index) : 100 + index * 10,
+      caption: `${options.prefix} story ${index}: ${words.join(' ')} — what would you change?${mentions ? ` With ${mentions}` : ''}`,
+      likeCount: options.likes ? options.likes(index) : viral.has(index) ? likes * 6 : likes,
       commentsCount: 5 + index,
+      viewCount: null,
       timestamp: new Date(options.now.getTime() - (index + 1) * 86_400_000),
-      mediaType: options.mediaType ?? (index % 3 === 0 ? 'CAROUSEL_ALBUM' : 'IMAGE'),
+      mediaType,
+      mediaProductType: mediaType === 'VIDEO' ? 'REELS' : 'FEED',
       permalink: `https://instagram.com/p/${options.prefix}-${index}`,
     };
   });
@@ -162,31 +122,52 @@ export class FakeMeta implements MetaGraphApi {
 
 // ── LLM ────────────────────────────────────────────────────────────────────
 
-type Handler = (input: { prompt: string; system?: string }) => unknown;
+type Handler = (input: { prompt: string; system?: string; model?: string }) => unknown;
 
-/** Stands in for AiService: generateObject answers from per-schema handlers. */
+/** Roughly what a Claude tokenizer counts for English text: about 4 characters a token. */
+export function estimateTokens(text: string): number {
+  return Math.ceil(text.length / 4);
+}
+
+/**
+ * Stands in for AiService: generateObject answers from per-schema handlers.
+ * Like a real provider it reports the model the call asked for (else its own),
+ * and token usage sized from the prompt and the answer, so cost checks read
+ * meaningful numbers off AgentRun.
+ */
 export class FakeAi {
   readonly providerName = 'fake';
   readonly model = 'fake-model';
   readonly embeddingDimensions = 1536;
-  readonly calls: Array<{ schemaName: string; prompt: string }> = [];
+  readonly calls: Array<{ schemaName: string; prompt: string; system?: string; model?: string }> = [];
   readonly handlers: Record<string, Handler> = {
     [STRATEGIST_SCHEMA_NAME]: ({ prompt }) => mockStrategistFixture(prompt),
     [WRITER_SCHEMA_NAME]: ({ prompt }) => mockWriterFixture(prompt),
+    [TAGGER_SCHEMA_NAME]: ({ prompt }) => mockTaggerFixture(prompt),
+    [BRAND_CHECK_SCHEMA_NAME]: ({ prompt }) => mockBrandCheckFixture(prompt),
   };
 
-  async generateObject<T>(input: { schema: z.ZodType<T>; schemaName: string; prompt: string; system?: string }) {
-    this.calls.push({ schemaName: input.schemaName, prompt: input.prompt });
+  async generateObject<T>(input: {
+    schema: z.ZodType<T>;
+    schemaName: string;
+    prompt: string;
+    system?: string;
+    model?: string;
+  }) {
+    this.calls.push({ schemaName: input.schemaName, prompt: input.prompt, system: input.system, model: input.model });
     const handler = this.handlers[input.schemaName];
     if (!handler) throw new Error(`FakeAi: no handler for ${input.schemaName}`);
     const output = handler(input);
     if (output instanceof Error) throw output;
     return {
       object: input.schema.parse(output),
-      model: this.model,
+      model: input.model ?? this.model,
       provider: 'fake',
       latencyMs: 1,
-      usage: { inputTokens: 120, outputTokens: 60 },
+      usage: {
+        inputTokens: estimateTokens(`${input.system ?? ''}${input.prompt}`),
+        outputTokens: estimateTokens(JSON.stringify(output)),
+      },
     };
   }
 

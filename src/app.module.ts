@@ -28,6 +28,7 @@ import { SocialModule } from './social/social.module.js';
 import { ConversationsModule } from './conversations/conversations.module.js';
 import { ClockModule } from './common/clock/clock.module.js';
 import { MarketingLoopModule } from './marketing-loop/marketing-loop.module.js';
+import { PostImageModule } from './post-image/post-image.module.js';
 
 /**
  * A modular monolith (§36.19). Modules are separated along the seams that would
@@ -70,6 +71,7 @@ import { MarketingLoopModule } from './marketing-loop/marketing-loop.module.js';
     SocialModule,
     ConversationsModule,
     MarketingLoopModule,
+    PostImageModule,
     HealthModule,
   ],
   providers: [

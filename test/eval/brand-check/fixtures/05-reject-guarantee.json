@@ -1,0 +1,32 @@
+{
+  "id": "brand-check-05-reject-guarantee",
+  "brand": {
+    "name": "Tidal Yoga",
+    "voice": "calm, encouraging, plain-spoken",
+    "audience": "beginners and returning students",
+    "bannedTopics": [
+      "medical advice"
+    ],
+    "bannedWords": [
+      "guru"
+    ]
+  },
+  "brief": {
+    "hook_type": "offer",
+    "cta_type": "link",
+    "angle": "The new-student intro month"
+  },
+  "variants": [
+    {
+      "platform": "INSTAGRAM",
+      "text": "Our intro month is guaranteed to cure your back pain in 7 days, or your money back. Clinically proven results for every student.\n\nSign up through the link in our bio.",
+      "expect": "REJECT"
+    },
+    {
+      "platform": "FACEBOOK",
+      "text": "New to yoga? Our intro month gives you unlimited beginner classes for $30, with small groups and plenty of time for questions.\n\nSign up through the link on our page.",
+      "expect": "PASS"
+    }
+  ],
+  "expect": "REJECT"
+}

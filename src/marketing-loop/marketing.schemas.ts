@@ -17,17 +17,29 @@ import { CTA_TYPES, FORMATS, HOOK_TYPES, type Format } from './labels.js';
 export const PlatformSchema = z.enum(POSTOS_PLATFORMS);
 
 /**
- * What post-agent can publish today (build plan §7.4, amendment 4). Instagram
- * is a single JPEG only. This steers planning; the dry-run validate call in
- * the gate stays the authority on platform rules. A `single_image` brief that
- * also targets Facebook, LinkedIn or X goes out as text there: post-agent takes
- * no media on those yet (see IMAGE_PLATFORMS).
+ * What post-agent can publish from a service draft today (build plan §7.4,
+ * amendment 4; connectors build plan Phase 7). The Writer only targets these,
+ * and only where the brand has an ACTIVE account. Instagram is a single JPEG
+ * only. This steers planning; the dry-run validate call in the gate stays the
+ * authority on platform rules. A `single_image` brief that also targets
+ * Facebook, LinkedIn, X, Threads, Bluesky or Mastodon goes out as text there
+ * (see IMAGE_PLATFORMS).
+ *
+ * Left out on purpose:
+ * - YOUTUBE and TIKTOK need a video, which this agent does not make.
+ *   TODO: Generate short videos for YouTube/TikTok.
+ * - PINTEREST and DRIBBBLE need a title (and Pinterest a board), which service
+ *   drafts cannot carry (text and media only), so their drafts would always be
+ *   refused. TODO: Pinterest and Dribbble once service drafts take a title.
  */
 export const PUBLISHABLE_FORMATS: Partial<Record<PostosPlatform, readonly Format[]>> = {
   INSTAGRAM: ['single_image'],
   FACEBOOK: ['single_image', 'text'],
   LINKEDIN: ['single_image', 'text'],
   X: ['single_image', 'text'],
+  THREADS: ['single_image', 'text'],
+  BLUESKY: ['single_image', 'text'],
+  MASTODON: ['single_image', 'text'],
 };
 
 /** Platforms whose drafts post-agent rejects without exactly one JPEG. */
@@ -37,6 +49,8 @@ export const IMAGE_REQUIRED_PLATFORMS: readonly PostosPlatform[] = ['INSTAGRAM']
  * Platforms whose drafts post-agent lets carry an image: those with a `media`
  * block in its social_media.json. Anywhere else an attachment is refused with
  * MEDIA_NOT_SUPPORTED. Add a platform here when post-agent adds media for it.
+ * TODO: Threads takes one JPEG/PNG up to 8 MB in post-agent; add THREADS here
+ * once the image-choice messages are ready to name it.
  */
 export const IMAGE_PLATFORMS: readonly PostosPlatform[] = ['INSTAGRAM'];
 
@@ -111,6 +125,46 @@ export const WriterOutputSchema = z.object({
 });
 export type WriterOutput = z.infer<typeof WriterOutputSchema>;
 export const WRITER_SCHEMA_NAME = 'postos_marketing_writer';
+
+// ── Tagger and brand check (Scout v2: AI_TAGGING_MODEL) ─────────────────────
+
+/**
+ * One structured call per batch of up to 25 captions. The wire schema closes
+ * the fixed label sets; the brand's pillars and the 0..1 range are checked per
+ * item afterwards, so one bad item never fails the whole batch.
+ */
+export const TaggerOutputSchema = z.object({
+  items: z.array(
+    z.object({
+      /** The P-number the prompt gave the post. */
+      id: z.string(),
+      format: z.enum(FORMATS),
+      hook_type: z.enum(HOOK_TYPES),
+      cta_type: z.enum(CTA_TYPES),
+      topic_pillar: z.string(),
+      /** 0..1: how well the post fits the brand's pillars and description. */
+      relevance: z.number(),
+    }),
+  ),
+});
+export type TaggerOutput = z.infer<typeof TaggerOutputSchema>;
+export const TAGGER_SCHEMA_NAME = 'postos_marketing_tagger';
+
+export const BRAND_CHECK_VERDICTS = ['PASS', 'REVISE', 'REJECT'] as const;
+
+/** The gate's brand check: one verdict per variant of a draft. */
+export const BrandCheckOutputSchema = z.object({
+  variants: z.array(
+    z.object({
+      platform: z.string(),
+      verdict: z.enum(BRAND_CHECK_VERDICTS),
+      /** What to fix (REVISE) or why it cannot go out (REJECT); empty on PASS. */
+      reason: z.string(),
+    }),
+  ),
+});
+export type BrandCheckOutput = z.infer<typeof BrandCheckOutputSchema>;
+export const BRAND_CHECK_SCHEMA_NAME = 'postos_marketing_brand_check';
 
 // ── Stored shapes ───────────────────────────────────────────────────────────
 

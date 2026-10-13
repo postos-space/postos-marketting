@@ -98,23 +98,31 @@ export class MarketingBrandService {
       pillarSetVersion: brand.pillarSetVersion,
       competitors: brand.competitorHandles,
       seedHashtags: brand.seedHashtags,
+      hashtagSearchEnabled: brand.hashtagSearchEnabled,
     };
   }
 
   /**
-   * Links the brand and/or sets its pillars. A changed pillar set bumps the
-   * version: lift is never compared across versions, and the Analyst re-tags
-   * the brand's history under the new set on its next run.
+   * Links the brand, sets its pillars and/or turns Hashtag Search on or off. A
+   * changed pillar set bumps the version: lift is never compared across
+   * versions, and the Analyst re-tags the brand's history under the new set on
+   * its next run.
    */
   async update(
     brandId: string,
-    input: { postosWorkspaceId?: string | null; postosClientId?: string | null; pillars?: string[] },
+    input: {
+      postosWorkspaceId?: string | null;
+      postosClientId?: string | null;
+      pillars?: string[];
+      hashtagSearchEnabled?: boolean;
+    },
   ) {
     const brand = await this.load(brandId);
     const data: Prisma.BrandUpdateInput = {};
 
     if (input.postosWorkspaceId !== undefined) data.postosWorkspaceId = input.postosWorkspaceId || null;
     if (input.postosClientId !== undefined) data.postosClientId = input.postosClientId || null;
+    if (input.hashtagSearchEnabled !== undefined) data.hashtagSearchEnabled = input.hashtagSearchEnabled;
 
     if (input.pillars !== undefined) {
       const next = dedupe(input.pillars.map((pillar) => pillar.trim()).filter(Boolean));

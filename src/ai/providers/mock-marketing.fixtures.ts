@@ -114,3 +114,47 @@ export function mockWriterFixture(prompt: string): unknown {
       : null,
   };
 }
+
+/**
+ * Offline tagger (AI_TAGGING_MODEL's schema), read from the prompt the way a
+ * model would: the known format, a "?" or a number in the opening for the
+ * hook, the usual call-to-action words, the pillar whose name the post uses
+ * (else "other"), and high relevance when a pillar matched.
+ */
+export function mockTaggerFixture(prompt: string): unknown {
+  const pillars = section(prompt, '## Pillars')
+    .map((entry) => entry.replace(/\s*\(none of the above\)$/, ''))
+    .filter((pillar) => pillar !== 'other');
+  const posts = [...prompt.matchAll(/<post id="(P\d+)"(?: known_format="([a-z_]+)")?>\n([\s\S]*?)\n<\/post>/g)];
+  return {
+    items: posts.map(([, id, format, text]) => {
+      const lower = text.toLowerCase();
+      const opening = text.split(/[.!?\n]/)[0] ?? text;
+      const pillar = pillars.find((candidate) => lower.includes(candidate.toLowerCase()));
+      return {
+        id,
+        format: format ?? 'single_image',
+        hook_type: /\?/.test(text.slice(0, 120)) ? 'question' : /\d/.test(opening) ? 'stat' : 'story',
+        cta_type: /tell us|comment|reply|below/.test(lower)
+          ? 'comment'
+          : /\bsave\b/.test(lower)
+            ? 'save'
+            : /link in bio|shop now/.test(lower)
+              ? 'link'
+              : 'none',
+        topic_pillar: pillar ?? 'other',
+        relevance: pillar ? 0.9 : 0.6,
+      };
+    }),
+  };
+}
+
+/**
+ * Offline brand check: PASS for every variant in the prompt. Banned words
+ * have their own exact match in the gate (findBannedWords); judging voice,
+ * claims and the brief is the real model's job, measured by the brand-check eval.
+ */
+export function mockBrandCheckFixture(prompt: string): unknown {
+  const variants = [...prompt.matchAll(/<variant platform="([A-Z_]+)">/g)];
+  return { variants: variants.map(([, platform]) => ({ platform, verdict: 'PASS', reason: '' })) };
+}

@@ -1,7 +1,7 @@
 import {
+  combineBrandCheck,
   decideGate,
   findBannedWords,
-  jevVerdict,
   originalityDecision,
   type OriginalityResult,
 } from '../../src/marketing-loop/gate.pure.js';
@@ -12,22 +12,31 @@ const VALID = { valid: true, summary: '' };
 
 const COPY = 'We roast on Tuesdays so your beans arrive within three days of roasting, never weeks later.';
 
-describe('jevVerdict', () => {
-  const clean = { onBrand: 0.9, unsupportedClaims: 0.05, bannedContent: 0.01, followsBrief: 0.9 };
+describe('combineBrandCheck', () => {
+  const pass = (platform: string) => ({ platform, verdict: 'PASS' as const, reason: '' });
 
-  it('passes a clean draft', () => {
-    expect(jevVerdict(clean)).toEqual({ verdict: 'PASS' });
+  it('passes when every variant passes', () => {
+    expect(combineBrandCheck([pass('INSTAGRAM'), pass('LINKEDIN')], ['INSTAGRAM', 'LINKEDIN'])).toEqual({ verdict: 'PASS' });
   });
 
-  it('rejects banned content and confidently unsupported claims outright', () => {
-    expect(jevVerdict({ ...clean, bannedContent: 0.8 }).verdict).toBe('REJECT');
-    expect(jevVerdict({ ...clean, unsupportedClaims: 0.9 }).verdict).toBe('REJECT');
+  it('takes the worst verdict, REJECT over REVISE, with each reason named by platform', () => {
+    const answers = [
+      { platform: 'INSTAGRAM', verdict: 'REVISE' as const, reason: 'soften the 2x claim' },
+      { platform: 'LINKEDIN', verdict: 'REJECT' as const, reason: 'mentions politics' },
+    ];
+    expect(combineBrandCheck(answers, ['INSTAGRAM', 'LINKEDIN'])).toEqual({
+      verdict: 'REJECT',
+      reason: 'LINKEDIN: mentions politics',
+    });
+    expect(combineBrandCheck([answers[0], pass('LINKEDIN')], ['INSTAGRAM', 'LINKEDIN'])).toEqual({
+      verdict: 'REVISE',
+      reason: 'INSTAGRAM: soften the 2x claim',
+    });
   });
 
-  it('asks for a revision when off-brand, off-brief or making soft claims, with every reason', () => {
-    const verdict = jevVerdict({ ...clean, onBrand: 0.2, followsBrief: 0.1, unsupportedClaims: 0.6 });
-    expect(verdict.verdict).toBe('REVISE');
-    expect(verdict.verdict === 'REVISE' && verdict.reason).toMatch(/claims.*voice.*hook/s);
+  it('is null (the check did not happen) when a variant went unanswered', () => {
+    expect(combineBrandCheck([pass('INSTAGRAM')], ['INSTAGRAM', 'LINKEDIN'])).toBeNull();
+    expect(combineBrandCheck([], ['INSTAGRAM'])).toBeNull();
   });
 });
 
@@ -87,17 +96,17 @@ describe('originalityDecision', () => {
 describe('decideGate', () => {
   it('passes with the flags the approver will see', () => {
     expect(
-      decideGate({ validation: VALID, jev: { verdict: 'PASS' }, bannedWordsFound: [], originality: CHECKED, revisionsUsed: 0 }),
-    ).toEqual({ action: 'PASS', jevCheck: 'passed', originality: 'checked' });
+      decideGate({ validation: VALID, brandCheck: { verdict: 'PASS' }, bannedWordsFound: [], originality: CHECKED, revisionsUsed: 0 }),
+    ).toEqual({ action: 'PASS', brandCheck: 'passed', originality: 'checked' });
     expect(
-      decideGate({ validation: VALID, jev: 'skipped', bannedWordsFound: [], originality: { ...CHECKED, status: 'unchecked' }, revisionsUsed: 0 }),
-    ).toEqual({ action: 'PASS', jevCheck: 'skipped', originality: 'unchecked' });
+      decideGate({ validation: VALID, brandCheck: 'skipped', bannedWordsFound: [], originality: { ...CHECKED, status: 'unchecked' }, revisionsUsed: 0 }),
+    ).toEqual({ action: 'PASS', brandCheck: 'skipped', originality: 'unchecked' });
   });
 
   it('REVISE once, then DROP once the revision is spent', () => {
     const input = {
       validation: { valid: false, summary: 'INSTAGRAM: TEXT_TOO_LONG' },
-      jev: { verdict: 'PASS' } as const,
+      brandCheck: { verdict: 'PASS' } as const,
       bannedWordsFound: [],
       originality: CHECKED,
     };
@@ -109,14 +118,17 @@ describe('decideGate', () => {
     expect(
       decideGate({
         validation: { valid: false, summary: 'x' },
-        jev: { verdict: 'REVISE', reason: 'off-brand' },
+        brandCheck: { verdict: 'REVISE', reason: 'off-brand' },
         bannedWordsFound: ['cheap'],
         originality: { ...CHECKED, tooSimilar: true, maxSimilarity: 0.7 },
         revisionsUsed: 0,
       }),
     ).toMatchObject({ action: 'DROP', reason: expect.stringMatching(/too_similar/) });
     expect(
-      decideGate({ validation: VALID, jev: { verdict: 'REJECT', reason: 'banned topic' }, bannedWordsFound: [], originality: CHECKED, revisionsUsed: 0 }),
-    ).toMatchObject({ action: 'DROP', reason: expect.stringMatching(/Jev rejected/) });
+      decideGate({ validation: VALID, brandCheck: { verdict: 'REJECT', reason: 'banned topic' }, bannedWordsFound: [], originality: CHECKED, revisionsUsed: 0 }),
+    ).toMatchObject({ action: 'DROP', reason: expect.stringMatching(/Brand check rejected: banned topic/) });
+    expect(
+      decideGate({ validation: VALID, brandCheck: { verdict: 'REVISE', reason: 'INSTAGRAM: off-brand' }, bannedWordsFound: [], originality: CHECKED, revisionsUsed: 0 }),
+    ).toEqual({ action: 'REVISE', reason: 'brand check: INSTAGRAM: off-brand' });
   });
 });

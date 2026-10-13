@@ -34,7 +34,7 @@ describe('per-post loop', () => {
     expect(draft.variants[0].platform).toBe('INSTAGRAM');
     expect(draft.variants[0].mediaIds).toHaveLength(1);
     expect(h.postAgent.media.get(draft.variants[0].mediaIds[0])?.status).toBe('READY');
-    expect(draft.jevCheck).toBe('passed');
+    expect(draft.brandCheck).toBe('passed');
     expect(draft.originality).toBe('checked');
 
     const brief = h.db.table('postBrief').find((row) => row.id === draft.idempotencyKey)!;

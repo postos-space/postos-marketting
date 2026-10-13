@@ -31,6 +31,8 @@ export interface AppConfig {
     provider: Env['AI_PROVIDER'];
     apiKey: string;
     model: string;
+    /** Post tagging and the gate's brand check; everything else uses `model`. */
+    taggingModel: string;
     maxTokens: number;
     effort: Env['AI_EFFORT'];
     timeoutMs: number;
@@ -63,6 +65,12 @@ export interface AppConfig {
     carouselMaxSlides: number;
     embeddingDimensions: number;
   };
+  postImage: {
+    /** The key post-agent sends; blank turns the endpoint off. */
+    serviceApiKey: string;
+    browserExecutablePath: string;
+    navigationTimeoutMs: number;
+  };
   marketing: {
     postos: {
       baseUrl: string;
@@ -71,7 +79,6 @@ export interface AppConfig {
       /** Local development only; see POSTOS_API_KEY_SOURCE. */
       apiKey: string;
     };
-    decision: { baseUrl: string; apiKey: string; model: string };
     meta: {
       graphVersion: string;
       houseIgUserId: string;
@@ -112,6 +119,7 @@ export function buildConfig(env: Env): { [CONFIG_KEY]: AppConfig } {
         provider: env.AI_PROVIDER,
         apiKey: env.AI_API_KEY,
         model: env.AI_MODEL,
+        taggingModel: env.AI_TAGGING_MODEL,
         maxTokens: env.AI_MAX_TOKENS,
         effort: env.AI_EFFORT,
         timeoutMs: env.AI_TIMEOUT_MS,
@@ -144,17 +152,17 @@ export function buildConfig(env: Env): { [CONFIG_KEY]: AppConfig } {
         carouselMaxSlides: env.CAROUSEL_MAX_SLIDES,
         embeddingDimensions: env.EMBEDDING_DIMENSIONS,
       },
+      postImage: {
+        serviceApiKey: env.POST_IMAGE_SERVICE_API_KEY,
+        browserExecutablePath: env.BROWSER_EXECUTABLE_PATH,
+        navigationTimeoutMs: env.BROWSER_NAVIGATION_TIMEOUT_MS,
+      },
       marketing: {
         postos: {
           baseUrl: env.POSTOS_API_BASE_URL,
           apiKeySource: env.POSTOS_API_KEY_SOURCE,
           apiKeySsmPrefix: env.POSTOS_API_KEY_SSM_PREFIX,
           apiKey: env.POSTOS_API_KEY,
-        },
-        decision: {
-          baseUrl: env.DECISION_BASE_URL,
-          apiKey: env.DECISION_API_KEY,
-          model: env.DECISION_MODEL,
         },
         meta: {
           graphVersion: env.META_GRAPH_VERSION,

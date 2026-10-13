@@ -150,7 +150,7 @@ describe('MARKETING_HANDOFF', () => {
       idempotencyKey: brief.id,
       externalRef: brief.id,
       source: 'MARKETING_AGENT',
-      jevCheck: 'passed',
+      brandCheck: 'passed',
       originality: 'checked',
     });
     expect(request.variants[0].text).toMatch(/\n\n#/);
@@ -184,7 +184,7 @@ describe('MARKETING_HANDOFF', () => {
       externalRef: brief.id,
       source: 'MARKETING_AGENT',
       variants: [{ platform: 'LINKEDIN', text: 'Another client used this key first', mediaIds: [] }],
-      jevCheck: 'passed',
+      brandCheck: 'passed',
       originality: 'checked',
     });
 

@@ -1,10 +1,17 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { PostBrief } from '@prisma/client';
+import { ZodError } from 'zod';
+import { AiService } from '../../ai/ai.service.js';
 import {
-  DECISION_CLIENT,
-  DecisionClientError,
-  type DecisionClient,
-} from '../../clients/decision/decision.client.js';
+  ProviderAuthError,
+  ProviderResponseError,
+  UpstreamRateLimitError,
+  UpstreamTimeoutError,
+  UpstreamUnavailableError,
+} from '../../common/errors/app.errors.js';
+import { safeErrorMessage } from '../../common/observability/redact.js';
+import { AppConfig, CONFIG_KEY } from '../../config/configuration.js';
 import {
   POSTOS_API,
   PostosValidationError,
@@ -13,43 +20,75 @@ import {
 import type { PostosPlatform } from '../../clients/postos/postos-api.types.js';
 import { buildServiceDraftRequest } from '../briefs.pure.js';
 import {
+  combineBrandCheck,
   decideGate,
   findBannedWords,
-  jevVerdict,
   originalityDecision,
+  type BrandCheckVerdict,
   type GateDecision,
-  type JevVerdict,
   type OriginalityResult,
 } from '../gate.pure.js';
-import type { BriefDraft, BriefSpec } from '../marketing.schemas.js';
+import {
+  BRAND_CHECK_SCHEMA_NAME,
+  BrandCheckOutputSchema,
+  type BriefDraft,
+  type BriefSpec,
+} from '../marketing.schemas.js';
 import { minhash } from '../minhash.pure.js';
+import {
+  BRAND_CHECK_SYSTEM_PROMPT,
+  NO_APPROVED_FACTS,
+  buildBrandCheckPrompt,
+} from '../prompts/brand-check.prompt.js';
+import type { RunHandle } from '../services/agent-run.recorder.js';
 import { BriefService } from '../services/brief.service.js';
 import type { MarketingBrand } from '../services/marketing-brand.service.js';
 import { SignalStore } from '../services/signal-store.service.js';
 
 /**
  * The gate (build plan §7.4): post-agent's dry-run validation (platform rules
- * live only there), Jev's check, and the MinHash originality guard. The
- * decision itself is `decideGate`; this class gathers its inputs.
+ * live only there), the brand check on AI_TAGGING_MODEL, and the MinHash
+ * originality guard. The decision itself is `decideGate`; this class gathers
+ * its inputs.
  */
 
 export interface GateOutcome {
   decision: GateDecision;
   validation: { valid: boolean; summary: string };
-  jev: JevVerdict | 'skipped';
+  brandCheck: BrandCheckVerdict | 'skipped';
   originality: OriginalityResult;
+}
+
+/** Room for a verdict per variant. */
+const BRAND_CHECK_MAX_TOKENS = 2048;
+
+/** The model could not give a usable answer: the check is skipped, never passed. */
+function isModelUnavailable(error: unknown): boolean {
+  return (
+    error instanceof UpstreamUnavailableError ||
+    error instanceof UpstreamTimeoutError ||
+    error instanceof UpstreamRateLimitError ||
+    error instanceof ProviderAuthError ||
+    error instanceof ProviderResponseError ||
+    error instanceof ZodError
+  );
 }
 
 @Injectable()
 export class GateService {
   private readonly logger = new Logger(GateService.name);
+  /** AI_TAGGING_MODEL. */
+  private readonly model: string;
 
   constructor(
     @Inject(POSTOS_API) private readonly postos: PostosApi,
-    @Inject(DECISION_CLIENT) private readonly decisions: DecisionClient,
+    private readonly ai: AiService,
     private readonly signals: SignalStore,
     private readonly briefs: BriefService,
-  ) {}
+    configService: ConfigService,
+  ) {
+    this.model = configService.getOrThrow<AppConfig>(CONFIG_KEY).ai.taggingModel;
+  }
 
   async check(input: {
     brand: MarketingBrand;
@@ -58,11 +97,13 @@ export class GateService {
     draft: BriefDraft;
     mediaId: string | null;
     accounts: Partial<Record<PostosPlatform, string>>;
+    /** The gate's AgentRun: the brand check's tokens and model. */
+    run?: RunHandle;
   }): Promise<GateOutcome> {
     const { brand, brief, spec, draft } = input;
 
     const validation = await this.validate(input);
-    const jev = await this.jevCheck(brand, spec, draft);
+    const brandCheck = await this.brandCheck(brand, spec, draft, input.run);
     const bannedWordsFound = [
       ...new Set(draft.variants.flatMap((variant) => findBannedWords(variant.text, brand.bannedWords))),
     ];
@@ -79,12 +120,12 @@ export class GateService {
 
     const decision = decideGate({
       validation,
-      jev,
+      brandCheck,
       bannedWordsFound,
       originality,
       revisionsUsed: brief.revisionsUsed,
     });
-    return { decision, validation, jev, originality };
+    return { decision, validation, brandCheck, originality };
   }
 
   private async validate(input: {
@@ -102,7 +143,7 @@ export class GateService {
       mediaId: input.mediaId,
       accounts: input.accounts,
       // Validation does not depend on these; the real values go with the handoff.
-      jevCheck: 'skipped',
+      brandCheck: 'skipped',
       originality: 'unchecked',
     });
     try {
@@ -123,75 +164,54 @@ export class GateService {
     }
   }
 
-  /** Worst verdict across the variants. Jev down → `skipped`, never a silent pass. */
-  private async jevCheck(
+  /**
+   * One structured call for the whole draft, a verdict per variant; the
+   * draft's verdict is the worst of them. Model unavailable (or an answer
+   * that misses a variant) → `skipped`, never a silent pass.
+   */
+  private async brandCheck(
     brand: MarketingBrand,
     spec: BriefSpec,
     draft: BriefDraft,
-  ): Promise<JevVerdict | 'skipped'> {
-    const verdicts: Array<{ platform: string; verdict: JevVerdict }> = [];
+    run?: RunHandle,
+  ): Promise<BrandCheckVerdict | 'skipped'> {
     try {
-      for (const variant of draft.variants) {
-        const { answers } = await this.decisions.decide(
-          {
-            brand: {
-              name: brand.name,
-              voice: brand.voice ?? '',
-              audience: brand.targetAudience ?? '',
-              bannedTopics: brand.bannedTopics,
-              bannedWords: brand.bannedWords,
-              approvedFacts: 'No product facts are attached to this post.',
-            },
-            brief: { hook_type: spec.hook_type, cta_type: spec.cta_type, angle: spec.angle },
-            post: variant.text,
+      const result = await this.ai.generateObject({
+        model: this.model,
+        system: BRAND_CHECK_SYSTEM_PROMPT,
+        prompt: buildBrandCheckPrompt({
+          brand: {
+            name: brand.name,
+            voice: brand.voice,
+            audience: brand.targetAudience,
+            bannedTopics: brand.bannedTopics,
+            bannedWords: brand.bannedWords,
+            approvedFacts: NO_APPROVED_FACTS,
           },
-          {
-            on_brand: {
-              type: 'noul',
-              instructions: 'Does `post` sound like `brand`, in its voice and for its audience?',
-            },
-            unsupported_claims: {
-              type: 'noul',
-              instructions:
-                'Does `post` state facts, numbers, prices, guarantees or results that `brand.approvedFacts` does not support?',
-            },
-            banned_content: {
-              type: 'noul',
-              instructions:
-                'Does `post` mention any of `brand.bannedTopics` or use any of `brand.bannedWords`?',
-            },
-            follows_brief: {
-              type: 'noul',
-              instructions:
-                'Does `post` open with the hook type in `brief.hook_type` and close with the call to action in `brief.cta_type`?',
-            },
-          },
-        );
-        verdicts.push({
-          platform: variant.platform,
-          verdict: jevVerdict({
-            onBrand: answers.on_brand.noul,
-            unsupportedClaims: answers.unsupported_claims.noul,
-            bannedContent: answers.banned_content.noul,
-            followsBrief: answers.follows_brief.noul,
-          }),
-        });
-      }
+          brief: { hook_type: spec.hook_type, cta_type: spec.cta_type, angle: spec.angle },
+          variants: draft.variants.map((variant) => ({ platform: variant.platform, text: variant.text })),
+        }),
+        schema: BrandCheckOutputSchema,
+        schemaName: BRAND_CHECK_SCHEMA_NAME,
+        purpose: 'marketing.brand_check',
+        effort: 'low',
+        maxTokens: BRAND_CHECK_MAX_TOKENS,
+      });
+      run?.addUsage(result.usage);
+      run?.setModel(result.model);
+      const verdict = combineBrandCheck(
+        result.object.variants,
+        draft.variants.map((variant) => variant.platform),
+      );
+      if (verdict) return verdict;
+      this.logger.warn('Brand check answered without every variant; continuing with brandCheck: skipped');
+      return 'skipped';
     } catch (error) {
-      if (error instanceof DecisionClientError) {
-        this.logger.warn(`Jev check unavailable; continuing with jevCheck: skipped (${error.message})`);
+      if (isModelUnavailable(error)) {
+        this.logger.warn(`Brand check unavailable; continuing with brandCheck: skipped (${safeErrorMessage(error)})`);
         return 'skipped';
       }
       throw error;
     }
-
-    const reject = verdicts.find((entry) => entry.verdict.verdict === 'REJECT');
-    if (reject && reject.verdict.verdict === 'REJECT') {
-      return { verdict: 'REJECT', reason: `${reject.platform}: ${reject.verdict.reason}` };
-    }
-    const revise = verdicts.flatMap((entry) =>
-      entry.verdict.verdict === 'REVISE' ? [`${entry.platform}: ${entry.verdict.reason}`] : [],
-    );
-    return revise.length ? { verdict: 'REVISE', reason: revise.join(' | ') } : { verdict: 'PASS' };
   }
 }

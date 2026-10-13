@@ -2,27 +2,24 @@ import { Inject, Injectable, Logger } from '@nestjs/common';
 import { MemoryKind, MemoryLayer, Platform, Prisma } from '@prisma/client';
 import { CLOCK, type Clock } from '../../common/clock/clock.js';
 import { safeErrorMessage } from '../../common/observability/redact.js';
-import { mapWithConcurrency } from '../../common/utils/concurrency.util.js';
 import { CreativePerformanceService } from '../../analytics/creative-performance.service.js';
 import type { PostosAnalyticsAccount } from '../../clients/postos/postos-api.types.js';
 import { MemoryService } from '../../memory/memory.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { formatFromMediaType, type Format, type LabelFeature, type PostLabels } from '../labels.js';
 import { computeLift, driverId, engagementRateOf, type LiftTable } from '../lift.pure.js';
-import {
-  ANALYST_LOOKBACK_MS,
-  LIFT_TABLE_MAX_AGE_MS,
-  SCOUT_DECISION_CONCURRENCY,
-} from '../marketing.constants.js';
+import { ANALYST_LOOKBACK_MS, LIFT_TABLE_MAX_AGE_MS } from '../marketing.constants.js';
+import { compareAt24h, type Own24h } from '../own24h.pure.js';
 import { median } from '../ranking.pure.js';
 import type { AnalystOutcome } from '../stage1.pure.js';
-import { pillarsOf, type MarketingBrand } from '../services/marketing-brand.service.js';
+import type { RunHandle } from '../services/agent-run.recorder.js';
+import type { MarketingBrand } from '../services/marketing-brand.service.js';
 import {
   PostosAnalyticsReader,
   isPostosPlatform,
   type PublishedRow,
 } from '../services/postos-analytics.reader.js';
-import { PostTagger } from './post-tagger.service.js';
+import { PostTaggerService } from './post-tagger.service.js';
 
 /**
  * Performance Analyst (build plan §7.2, §5.3): what drove the brand's own
@@ -54,7 +51,14 @@ export interface FocusAnalysis {
   excerpt: string;
   engagementRate: number | null;
   accountMedian: number | null;
-  /** engagementRate ÷ accountMedian. */
+  /**
+   * '24h' (Scout v2): the post's 24-hour value ÷ the median of the account's
+   * earlier posts at 24 hours, same media family. 'early_data': fewer than 5
+   * of those, so engagementRate ÷ accountMedian (lifetime), as before.
+   */
+  basis: '24h' | 'early_data';
+  /** The 24-hour comparison when `basis` is '24h'. */
+  at24h: Own24h | null;
   multiple: number | null;
   labels: Partial<PostLabels> | null;
 }
@@ -74,7 +78,7 @@ export class PerformanceAnalystService {
 
   constructor(
     private readonly reader: PostosAnalyticsReader,
-    private readonly tagger: PostTagger,
+    private readonly tagger: PostTaggerService,
     private readonly memory: MemoryService,
     private readonly performance: CreativePerformanceService,
     private readonly prisma: PrismaService,
@@ -83,7 +87,7 @@ export class PerformanceAnalystService {
 
   async run(
     brand: MarketingBrand,
-    options: { focusPostId?: string; signal?: AbortSignal } = {},
+    options: { focusPostId?: string; signal?: AbortSignal; run?: RunHandle } = {},
   ): Promise<AnalystResult> {
     try {
       const accounts = await this.reader.accounts(brand);
@@ -93,13 +97,13 @@ export class PerformanceAnalystService {
 
       let table = stored;
       if (!table) {
-        await this.tagRows(brand, rows, tags, options.signal);
+        await this.tagRows(brand, rows, tags, options);
         table = this.lift(brand, rows, tags);
         await this.storeInsights(brand, table);
       }
 
       const focus = options.focusPostId
-        ? await this.analyzeFocus(brand, rows, tags, options.focusPostId)
+        ? await this.analyzeFocus(brand, rows, tags, options.focusPostId, options)
         : null;
 
       return {
@@ -120,11 +124,14 @@ export class PerformanceAnalystService {
    * for the posts this loop created (found by `externalRef`), recompute lift.
    * Throws on failure so the caller keeps last week's tables.
    */
-  async refresh(brand: MarketingBrand): Promise<{ measured: number; liftTable: LiftTable }> {
+  async refresh(
+    brand: MarketingBrand,
+    options: { run?: RunHandle } = {},
+  ): Promise<{ measured: number; liftTable: LiftTable }> {
     const accounts = await this.reader.accounts(brand);
     const rows = await this.reader.published(brand, this.since(), accounts);
     const tags = new Map<string, Partial<PostLabels>>();
-    await this.tagRows(brand, rows, tags);
+    await this.tagRows(brand, rows, tags, options);
 
     let measured = 0;
     const ours = rows.filter((row) => row.externalRef && row.stats);
@@ -174,27 +181,28 @@ export class PerformanceAnalystService {
     return new Date(this.clock.now().getTime() - ANALYST_LOOKBACK_MS);
   }
 
+  /** The brand's own published text, labelled in batches; cached per post-agent variant. */
   private async tagRows(
     brand: MarketingBrand,
     rows: PublishedRow[],
     tags: Map<string, Partial<PostLabels>>,
-    signal?: AbortSignal,
+    options: { signal?: AbortSignal; run?: RunHandle } = {},
   ): Promise<void> {
-    const pillars = pillarsOf(brand);
-    await mapWithConcurrency(
-      rows.filter((row) => row.text?.trim()),
-      SCOUT_DECISION_CONCURRENCY,
-      async (row) => {
-        if (signal?.aborted) throw new Error('Analyst stage timed out');
-        const result = await this.tagger.tag(row.text!, { pillars });
-        tags.set(row.variantId, {
-          format: ownFormat(row),
-          hook_type: result.hook_type,
-          cta_type: result.cta_type,
-          topic_pillar: result.topic_pillar,
-        });
-      },
+    const withText = rows.filter((row) => row.text?.trim());
+    const results = await this.tagger.tagMany(
+      brand,
+      withText.map((row) => ({ mediaId: ownCacheKey(row), text: row.text!, format: ownFormat(row) })),
+      options,
     );
+    withText.forEach((row, index) => {
+      const result = results[index];
+      tags.set(row.variantId, {
+        format: ownFormat(row),
+        hook_type: result.hook_type,
+        cta_type: result.cta_type,
+        topic_pillar: result.topic_pillar,
+      });
+    });
   }
 
   private lift(
@@ -270,6 +278,7 @@ export class PerformanceAnalystService {
     rows: PublishedRow[],
     tags: Map<string, Partial<PostLabels>>,
     postId: string,
+    options: { signal?: AbortSignal; run?: RunHandle } = {},
   ): Promise<FocusAnalysis | null> {
     const variants = rows.filter((row) => row.postId === postId);
     if (!variants.length) return null;
@@ -282,10 +291,15 @@ export class PerformanceAnalystService {
       .filter((rate): rate is number => rate !== null);
     const engagementRate = engagementRateOf(primary.stats);
     const accountMedian = accountRates.length ? median(accountRates) : null;
+    const at24h = await this.compareAt24h(brand, rows, primary);
 
     let labels = tags.get(primary.variantId) ?? null;
     if (!labels && primary.text?.trim()) {
-      const result = await this.tagger.tag(primary.text, { pillars: pillarsOf(brand) });
+      const [result] = await this.tagger.tagMany(
+        brand,
+        [{ mediaId: ownCacheKey(primary), text: primary.text, format: ownFormat(primary) }],
+        options,
+      );
       labels = {
         format: ownFormat(primary),
         hook_type: result.hook_type,
@@ -302,12 +316,38 @@ export class PerformanceAnalystService {
       excerpt: excerptOf(primary.text ?? ''),
       engagementRate,
       accountMedian,
-      multiple:
-        engagementRate !== null && accountMedian && accountMedian > 0
+      basis: at24h ? '24h' : 'early_data',
+      at24h,
+      multiple: at24h
+        ? at24h.multiple
+        : engagementRate !== null && accountMedian && accountMedian > 0
           ? engagementRate / accountMedian
           : null,
       labels,
     };
+  }
+
+  /**
+   * The post's OwnPostSnapshot against the earlier ones of the same account
+   * (the watch job wrote them at 24 hours). Null — the "early data" path —
+   * without a snapshot for this post or with fewer than 5 earlier ones.
+   */
+  private async compareAt24h(
+    brand: MarketingBrand,
+    rows: PublishedRow[],
+    primary: PublishedRow,
+  ): Promise<Own24h | null> {
+    const sameAccount = rows.filter((row) => row.accountId === primary.accountId).map((row) => row.variantId);
+    const snapshots = await this.prisma.ownPostSnapshot.findMany({
+      where: { brandId: brand.id, postosVariantId: { in: sameAccount } },
+      orderBy: { capturedAt: 'asc' },
+    });
+    const own = snapshots.find((snapshot) => snapshot.postosVariantId === primary.variantId);
+    if (!own) return null;
+    const earlier = snapshots.filter(
+      (snapshot) => snapshot.postosVariantId !== own.postosVariantId && snapshot.capturedAt < own.capturedAt,
+    );
+    return compareAt24h(own, earlier);
   }
 
   private async rememberFeatures(
@@ -334,6 +374,11 @@ export class PerformanceAnalystService {
       metadata: { ...labels, postosVariantId: row.variantId },
     });
   }
+}
+
+/** TagCache key of one of the brand's own published variants (never a Meta media id). */
+function ownCacheKey(row: Pick<PublishedRow, 'variantId'>): string {
+  return `postos:${row.variantId}`;
 }
 
 /** post-agent can only publish single images to Instagram; text elsewhere unless media went with it. */

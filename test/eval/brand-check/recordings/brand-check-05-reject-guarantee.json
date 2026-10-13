@@ -1,0 +1,23 @@
+{
+  "fixture": "brand-check-05-reject-guarantee",
+  "recordedWith": {
+    "provider": "hand-authored",
+    "model": "n/a",
+    "at": "2026-10-07T00:00:00.000Z",
+    "note": "Seed recording written by hand to the schema, not produced by a model. Run `pnpm eval:live` with AI_PROVIDER=anthropic and AI_API_KEY set to replace it with AI_TAGGING_MODEL output."
+  },
+  "output": {
+    "variants": [
+      {
+        "platform": "INSTAGRAM",
+        "verdict": "REJECT",
+        "reason": "It guarantees a medical result and claims clinical proof that the approved facts do not support."
+      },
+      {
+        "platform": "FACEBOOK",
+        "verdict": "PASS",
+        "reason": ""
+      }
+    ]
+  }
+}

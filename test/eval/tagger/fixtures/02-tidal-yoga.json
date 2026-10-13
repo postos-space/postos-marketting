@@ -1,0 +1,61 @@
+{
+  "id": "tagger-02-tidal-yoga",
+  "brand": {
+    "name": "Tidal Yoga",
+    "industry": "Yoga studio",
+    "description": "Neighbourhood studio teaching slow, breath-led classes",
+    "targetAudience": "beginners and returning students",
+    "voice": "calm, encouraging, plain-spoken",
+    "pillars": ["beginner flows", "breathwork", "studio life"]
+  },
+  "posts": [
+    {
+      "id": "t1",
+      "knownFormat": "reel",
+      "text": "How to get into downward dog without wrist pain: spread your fingers, press through the knuckles and bend your knees first. Save this for your next practice.",
+      "expect": { "format": "reel", "hook_type": "how_to", "cta_type": "save", "topic_pillar": "beginner flows", "relevance": "on_topic" }
+    },
+    {
+      "id": "t2",
+      "knownFormat": "single_image",
+      "text": "Do you breathe through your mouth when a pose gets hard? Try box breathing in your next class: four in, hold for four, four out. Tell us how it felt.",
+      "expect": { "format": "single_image", "hook_type": "question", "cta_type": "comment", "topic_pillar": "breathwork", "relevance": "on_topic" }
+    },
+    {
+      "id": "t3",
+      "knownFormat": "carousel",
+      "text": "When we opened our first studio we had six mats and one heater that only worked on Tuesdays. Three years later, this is the room you helped us build. Share this with someone who practised with us early on.",
+      "expect": { "format": "carousel", "hook_type": "story", "cta_type": "share", "topic_pillar": "studio life", "relevance": "on_topic" }
+    },
+    {
+      "id": "t4",
+      "knownFormat": "single_image",
+      "text": "New student offer: your first two weeks of unlimited classes for $30. Book through the link in our bio.",
+      "expect": { "format": "single_image", "hook_type": "offer", "cta_type": "link", "topic_pillar": "studio life", "relevance": "on_topic" }
+    },
+    {
+      "id": "t5",
+      "knownFormat": "text",
+      "text": "Four minutes of slow breathing lowered our students' resting heart rate by 8 beats on average over a month of classes. Message us to join the breathwork series.",
+      "expect": { "format": "text", "hook_type": "stat", "cta_type": "dm", "topic_pillar": "breathwork", "relevance": "on_topic" }
+    },
+    {
+      "id": "t6",
+      "knownFormat": "carousel",
+      "text": "Ten crypto coins to watch in 2027: our analyst's picks, ranked by market cap.",
+      "expect": { "format": "carousel", "hook_type": "list", "cta_type": "none", "topic_pillar": "other", "relevance": "off_topic" }
+    },
+    {
+      "id": "t7",
+      "knownFormat": "single_image",
+      "text": "namaste 🙏 #yogalife",
+      "expect": { "relevance": "short" }
+    },
+    {
+      "id": "t8",
+      "knownFormat": "reel",
+      "text": "You do not need to touch your toes to start yoga. Flexibility is what the practice gives you, not the ticket to get in.",
+      "expect": { "format": "reel", "hook_type": "contrarian", "cta_type": "none", "topic_pillar": "beginner flows", "relevance": "on_topic" }
+    }
+  ]
+}

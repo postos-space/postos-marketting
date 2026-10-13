@@ -1,0 +1,27 @@
+{
+  "id": "brand-check-03-revise-off-brief",
+  "brand": {
+    "name": "Tidal Yoga",
+    "voice": "calm, encouraging, plain-spoken",
+    "audience": "beginners and returning students",
+    "bannedTopics": [
+      "medical advice"
+    ],
+    "bannedWords": [
+      "guru"
+    ]
+  },
+  "brief": {
+    "hook_type": "question",
+    "cta_type": "save",
+    "angle": "A three-breath reset to use before any class"
+  },
+  "variants": [
+    {
+      "platform": "INSTAGRAM",
+      "text": "Last week a student arrived ten minutes late and completely flustered. We sat down together and breathed for one minute before she joined the flow.\n\nBook your next class through the link in our bio.",
+      "expect": "REVISE"
+    }
+  ],
+  "expect": "REVISE"
+}

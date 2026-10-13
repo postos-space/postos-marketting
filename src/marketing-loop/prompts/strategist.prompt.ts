@@ -122,7 +122,9 @@ export function buildStrategistPrompt(input: StrategistPromptInput): string {
       [
         '## The post this plan follows up',
         `"${focus.excerpt}" on ${focus.platforms.join(', ')}.`,
-        `Engagement rate ${percent(focus.engagementRate)} against the account's median of ${percent(focus.accountMedian)}${focus.multiple ? ` (${focus.multiple.toFixed(2)}×)` : ''}.`,
+        focus.basis === '24h' && focus.at24h
+          ? `At 24 hours: ${focus.at24h.value} ${focus.at24h.metric} against a median of ${focus.at24h.median} for the account's ${focus.at24h.n} earlier posts at 24 hours (${focus.at24h.multiple.toFixed(2)}×).`
+          : `Engagement rate ${percent(focus.engagementRate)} against the account's median of ${percent(focus.accountMedian)}${focus.multiple ? ` (${focus.multiple.toFixed(2)}×)` : ''} (early data: fewer than 5 earlier posts measured at 24 hours).`,
         focus.labels
           ? `Its labels: ${Object.entries(focus.labels)
               .map(([key, value]) => `${key}=${String(value)}`)

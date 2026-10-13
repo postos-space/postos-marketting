@@ -1,18 +1,12 @@
 import { jest } from '@jest/globals';
 import { Logger } from '@nestjs/common';
 import {
-  DecisionAuthError,
-  DecisionRequestError,
-  DecisionUnavailableError,
-  JevDecisionClient,
-  normalizeScore,
-} from '../../src/clients/decision/decision.client.js';
-import {
   MetaAccountNotFoundError,
   MetaAuthError,
   MetaGraphClient,
   MetaNotConfiguredError,
   MetaRateLimitError,
+  mediaFamilyOf,
 } from '../../src/clients/meta/meta-graph.client.js';
 import {
   HashtagBudgetExhaustedError,
@@ -29,109 +23,6 @@ function jsonResponse(status: number, body: unknown, headers: Record<string, str
     headers: { 'Content-Type': 'application/json', ...headers },
   });
 }
-
-describe('JevDecisionClient', () => {
-  const options = {
-    baseUrl: 'https://decisions.test/',
-    apiKey: 'test-key',
-    model: 'jev-latest',
-    retryDelayMs: 0,
-  };
-
-  it('sends one systemone call with the state and every question, and returns typed answers', async () => {
-    const fetchImpl = jest.fn(async (_url: string, _init: RequestInit) =>
-      jsonResponse(200, {
-        model: 'jev-1.13.0',
-        answers: {
-          hook_type: {
-            type: 'choice',
-            choice: 'question',
-            probabilities: { question: 0.9, stat: 0.1 },
-            confidence: 0.8,
-          },
-          brand_fit: { type: 'score', score: 3, probabilities: {}, confidence: 0.7 },
-        },
-        usage: { input_tokens: 120, output_tokens: 4 },
-      }),
-    );
-    const client = new JevDecisionClient(options, fetchImpl);
-
-    const result = await client.decide('Why do most launches stall?', {
-      hook_type: { type: 'choice', instructions: 'Hook?', criteria: { question: null, stat: null } },
-      brand_fit: { type: 'score', instructions: 'Fit?', criteria: ['a', 'b', 'c', 'd', 'e'] },
-    });
-
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [url, init] = fetchImpl.mock.calls[0];
-    expect(url).toBe('https://decisions.test/v1/systemone');
-    expect((init.headers as Record<string, string>).Authorization).toBe('Bearer test-key');
-    const body = JSON.parse(init.body as string);
-    expect(body.model).toBe('jev-latest');
-    expect(Object.keys(body.questions)).toEqual(['hook_type', 'brand_fit']);
-    expect(result.answers.hook_type.choice).toBe('question');
-    expect(result.answers.brand_fit.score).toBe(3);
-    expect(result.usage).toEqual({ inputTokens: 120, outputTokens: 4 });
-  });
-
-  it('retries once on a timeout-class failure and then raises a typed, degradable error', async () => {
-    const fetchImpl = jest.fn(async () => jsonResponse(529, { error: 'overloaded' }));
-    const client = new JevDecisionClient(options, fetchImpl);
-
-    await expect(client.classify('text', ['a', 'b'])).rejects.toBeInstanceOf(
-      DecisionUnavailableError,
-    );
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
-  it('recovers when the single retry succeeds', async () => {
-    const fetchImpl = jest
-      .fn<(url: string, init: RequestInit) => Promise<Response>>()
-      .mockRejectedValueOnce(Object.assign(new Error('aborted'), { name: 'TimeoutError' }))
-      .mockResolvedValueOnce(
-        jsonResponse(200, {
-          answers: { label: { type: 'choice', choice: 'b', probabilities: { b: 0.7 }, confidence: 0.6 } },
-        }),
-      );
-    const client = new JevDecisionClient(options, fetchImpl);
-
-    await expect(client.classify('text', ['a', 'b'])).resolves.toEqual({ label: 'b', probability: 0.7 });
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-  });
-
-  it('does not retry an auth failure or a malformed request', async () => {
-    const auth = jest.fn(async () => jsonResponse(401, {}));
-    await expect(new JevDecisionClient(options, auth).score('t', 'q')).rejects.toBeInstanceOf(
-      DecisionAuthError,
-    );
-    expect(auth).toHaveBeenCalledTimes(1);
-
-    const bad = jest.fn(async () => jsonResponse(422, { detail: 'criteria' }));
-    await expect(new JevDecisionClient(options, bad).score('t', 'q')).rejects.toBeInstanceOf(
-      DecisionRequestError,
-    );
-    expect(bad).toHaveBeenCalledTimes(1);
-  });
-
-  it('fails fast as unavailable when it is not configured', async () => {
-    const fetchImpl = jest.fn(async () => jsonResponse(200, {}));
-    const client = new JevDecisionClient({ ...options, apiKey: '' }, fetchImpl);
-    await expect(client.score('t', 'q')).rejects.toBeInstanceOf(DecisionUnavailableError);
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it('normalises a score to 0..1 over its levels', async () => {
-    expect(normalizeScore(2, 5)).toBe(0.5);
-    expect(normalizeScore(9, 5)).toBe(1);
-    const client = new JevDecisionClient(
-      options,
-      async () =>
-        jsonResponse(200, {
-          answers: { score: { type: 'score', score: 3, probabilities: {}, confidence: 1 } },
-        }),
-    );
-    await expect(client.score('caption', 'fits the brand?')).resolves.toBe(0.75);
-  });
-});
 
 describe('MetaGraphClient', () => {
   const options = { graphVersion: 'v24.0', igUserId: '1789', accessToken: 'page-token' };
@@ -172,6 +63,51 @@ describe('MetaGraphClient', () => {
     expect(result.media[0]).toMatchObject({ id: 'm1', likeCount: 120, commentsCount: 8, mediaType: 'CAROUSEL_ALBUM' });
     expect(result.media[1].likeCount).toBeNull();
     expect(result.media[1].caption).toBe('');
+  });
+
+  it('asks Business Discovery for view_count and media_product_type, and keeps both', async () => {
+    const fetchImpl = jest.fn(async (_url: string, _init: RequestInit) =>
+      jsonResponse(200, {
+        business_discovery: {
+          username: 'rival',
+          followers_count: 5400,
+          media: {
+            data: [
+              {
+                id: 'r1',
+                caption: 'A reel',
+                like_count: 300,
+                comments_count: 12,
+                view_count: 48_000,
+                timestamp: '2026-10-01T10:00:00+0000',
+                media_type: 'VIDEO',
+                media_product_type: 'REELS',
+              },
+              { id: 'i1', comments_count: 3, timestamp: '2026-09-30T10:00:00+0000', media_type: 'IMAGE' },
+            ],
+          },
+        },
+      }),
+    );
+    const client = new MetaGraphClient(options, fetchImpl);
+
+    const result = await client.businessDiscovery('rival');
+
+    const fields = new URL(fetchImpl.mock.calls[0][0]).searchParams.get('fields');
+    expect(fields).toContain(
+      '{id,caption,like_count,comments_count,view_count,timestamp,media_type,media_product_type,permalink}',
+    );
+    expect(result.media[0]).toMatchObject({ id: 'r1', viewCount: 48_000, mediaProductType: 'REELS' });
+    // Absent fields stay null, never 0: a missing view count is not zero views.
+    expect(result.media[1]).toMatchObject({ id: 'i1', viewCount: null, mediaProductType: null });
+  });
+
+  it('keeps the hashtag top_media fields it always asked for', async () => {
+    const fetchImpl = jest.fn(async (_url: string, _init: RequestInit) => jsonResponse(200, { data: [] }));
+    await new MetaGraphClient(options, fetchImpl).hashtagTopMedia('h-17');
+    expect(new URL(fetchImpl.mock.calls[0][0]).searchParams.get('fields')).toBe(
+      'id,caption,like_count,comments_count,timestamp,media_type,permalink',
+    );
   });
 
   it('refuses a personal or unknown account with a clear error', async () => {
@@ -233,6 +169,25 @@ describe('MetaGraphClient', () => {
     const client = new MetaGraphClient({ ...options, accessToken: '' }, fetchImpl);
     await expect(client.debugToken()).rejects.toBeInstanceOf(MetaNotConfiguredError);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+});
+
+describe('mediaFamilyOf (Reel detection)', () => {
+  it('is REEL for media_product_type REELS, whatever the media type says', () => {
+    expect(mediaFamilyOf({ mediaType: 'VIDEO', mediaProductType: 'REELS' })).toBe('REEL');
+    expect(mediaFamilyOf({ mediaType: 'IMAGE', mediaProductType: 'reels' })).toBe('REEL');
+  });
+
+  it('is REEL for a VIDEO only when Meta sent no product type', () => {
+    expect(mediaFamilyOf({ mediaType: 'VIDEO', mediaProductType: null })).toBe('REEL');
+    expect(mediaFamilyOf({ mediaType: 'VIDEO' })).toBe('REEL');
+    expect(mediaFamilyOf({ mediaType: 'VIDEO', mediaProductType: 'FEED' })).toBe('IMAGE');
+  });
+
+  it('is IMAGE for images, carousels and anything unknown', () => {
+    expect(mediaFamilyOf({ mediaType: 'IMAGE', mediaProductType: 'FEED' })).toBe('IMAGE');
+    expect(mediaFamilyOf({ mediaType: 'CAROUSEL_ALBUM', mediaProductType: null })).toBe('IMAGE');
+    expect(mediaFamilyOf({ mediaType: null, mediaProductType: null })).toBe('IMAGE');
   });
 });
 

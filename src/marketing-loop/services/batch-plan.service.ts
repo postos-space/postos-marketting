@@ -22,6 +22,7 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { isPlanExpired, nextPlanStatus, planExpiresAt } from '../batch-plan.pure.js';
 import { isTerminalBrief } from '../brief-transitions.pure.js';
 import { buildAttribution, needsImage, validatePlanDoc, variantTakesImage } from '../briefs.pure.js';
+import type { UnscoredAccount } from '../ranking.pure.js';
 import {
   BatchPlanDocSchema,
   IMAGE_PLATFORMS,
@@ -51,6 +52,8 @@ export interface PlanStage1 {
   degraded: string[];
   platforms: PostosPlatform[];
   accounts: Partial<Record<PostosPlatform, string>>;
+  /** Competitors the Scout could not score, for the plan's "Accounts:" note. */
+  unscored?: UnscoredAccount[];
 }
 
 export type EditResult =

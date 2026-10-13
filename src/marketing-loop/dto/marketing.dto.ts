@@ -1,6 +1,7 @@
 import {
   ArrayMaxSize,
   IsArray,
+  IsBoolean,
   IsOptional,
   IsString,
   IsUUID,
@@ -35,6 +36,11 @@ export class UpdateMarketingSettingsDto {
   @MinLength(1, { each: true })
   @MaxLength(80, { each: true })
   pillars?: string[];
+
+  /** Off by default: the Scout then reads competitors only and makes no Hashtag Search call. */
+  @IsOptional()
+  @IsBoolean()
+  hashtagSearchEnabled?: boolean;
 }
 
 export class AddCompetitorDto {

@@ -1,10 +1,19 @@
+import type { UnscoredAccount } from './ranking.pure.js';
+
 /**
  * Stage 1 outcome → what the Strategist gets (build plan §7.6, the failure
  * table). The rule that matters most: a plan is never built from nothing.
  */
 
 export type ScoutOutcome<S> =
-  | { status: 'ok'; signals: S[]; hashtagsSkipped: boolean; reused: boolean }
+  | {
+      status: 'ok';
+      signals: S[];
+      hashtagsSkipped: boolean;
+      reused: boolean;
+      /** Accounts the Scout could not score, per media family (the chat's "Accounts:" note). */
+      unscored?: UnscoredAccount[];
+    }
   /** Meta's hourly budget is spent; fresh signals are not available until `notBefore`. */
   | { status: 'budget'; notBefore: Date }
   | { status: 'failed'; error: string };

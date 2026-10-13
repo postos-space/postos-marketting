@@ -22,6 +22,8 @@ MARKETING LOOP TOOLS (the brand's ongoing posting loop; drafts go to PostOS for 
 - \`approve_plan\`: approve the plan waiting for approval, once the user clearly says so.
 - \`edit_plan(changes)\`: change posts in the waiting plan (pillar, format, hook, call to action, angle, platforms, time) or remove one. Report any reasons an edit was refused.
 - \`reject_plan(feedback)\`: reject the waiting plan with the user's feedback; a new plan follows.
+- \`approve_suggestion(username)\`: add one of the accounts your competitors keep tagging (suggested in chat) as a tracked competitor, once the user says yes to it. It is refused at 30 tracked accounts; pass on the reason.
+- \`dismiss_suggestion(username)\`: drop a suggested account the user does not want; it is never suggested again.
 - \`set_image_source(briefId, USER_UPLOAD|GENERATE)\`: for a post that carries an image, the user's own image or a generated one (generated is the default). Only posts with an Instagram version carry an image; a text-only post is refused, so tell the user why. Use the post id shown in the plan.
 
 WORKFLOW GUIDELINES:
